@@ -238,7 +238,7 @@ MonoBehaviour:
   explosionEffect: {fileID: 3655636147279737538, guid: 3e5a7ca421e0fa0438c571f2febd0293, type: 3}
   explosionDelay: 3
   explosionSound: {fileID: 8300000, guid: bb164ea47f6e0b6459647a3d20b2b251, type: 3}
-  explosionVolume: 5
+  explosionVolume: 0.9
   effectDuration: 8
 --- !u!114 &4524437043585889311
 MonoBehaviour:

@@ -99,7 +99,7 @@ public class GeneralScriptUI : MonoBehaviour
         Label researchText2 = root.Q<Label>("ResearchPoints");
 
         if (moneyText != null) moneyText.text = $"${playerInfo.FormattedMoney}";
-        if (populationText != null) populationText.text = $"<color=white>{playerInfo.GetWorkingPopulation}</color> / {playerInfo.GetPopulation}";
+        if (populationText != null) populationText.text = $"{playerInfo.GetAvailablePopulation} / {playerInfo.GetPopulation}";
         if (electricityText != null) electricityText.text = $"<color=white>{playerInfo.GetElectricityUsed}</color> / {playerInfo.GetElectricity}";
         if (waterText != null) waterText.text = $"<color=white>{playerInfo.GetWaterUsed}</color> / {playerInfo.GetWater}";
         if (researchText != null) researchText.text = $"{playerInfo.GetResearchPoints()}";

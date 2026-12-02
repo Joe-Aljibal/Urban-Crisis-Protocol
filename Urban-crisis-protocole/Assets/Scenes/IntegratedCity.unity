@@ -20045,13 +20045,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a6f0bf50d7da41a8a4028b818524029d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DayNightCycle
-  fullDayDuration: 60
+  fullDayDuration: 180
+  daylightFraction: 0.85
   startingHour: 8
   sunYaw: -30
   dayIntensity: 1.1
   nightIntensity: 0.08
   dayAmbientIntensity: 1
-  nightAmbientIntensity: 0.2
+  nightAmbientIntensity: 0.3
   debugTimeJump: 1
   dayColor: {r: 1, g: 0.96, b: 0.84, a: 1}
   nightColor: {r: 0.25, g: 0.35, b: 0.55, a: 1}
@@ -20070,6 +20071,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 926adfb91f194f5197d9688c897337ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CityFireEvent
+  fireSound: {fileID: 8300000, guid: c3dd88cd9a3c4fe2897d773ef95b633a, type: 3}
   firstEventDelay: 30
   cooldown: 90
   warningDuration: 8
@@ -41222,24 +41224,29 @@ MonoBehaviour:
   mountainParent: {fileID: 10000001}
   territorySize: {x: 60, y: 75}
   resourceBandWidth: 40
-  treesPerSide: 5
-  bushesPerSide: 2
-  rocksPerSide: 1
+  treesPerSide: 24
+  bushesPerSide: 10
+  rocksPerSide: 6
   mapSize: {x: 540, y: 350}
   existingMapSize: {x: 230, y: 155}
-  outerTreesPerArea: 72
-  outerBushesPerArea: 36
-  outerRocksPerArea: 14
-  mountainsPerLongSide: 8
-  mountainsPerShortSide: 5
+  outerTreesPerArea: 230
+  outerBushesPerArea: 90
+  outerRocksPerArea: 50
+  centerTreesPerArea: 100
+  centerBushesPerArea: 40
+  centerRocksPerArea: 25
+  riverResourceClearance: 12
+  townCenterClearance: 18
+  mountainsPerLongSide: 14
+  mountainsPerShortSide: 9
   mountainEdgeInset: 20
   mountainBandDepth: 35
   riverMountainClearance: 45
-  minimumSpacing: 8
+  minimumSpacing: 4.5
   emptySpace: 0.3
   positionVariation: 0.25
-  outerTopMargin: 30
-  emptyAreaRadius: 26
+  outerTopMargin: 0
+  emptyAreaRadius: 10
   emptyAreaCenters:
   - {x: -210, y: 90}
   - {x: -175, y: -80}
@@ -43802,14 +43809,14 @@ RectTransform:
   m_GameObject: {fileID: 1036669562}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 7.7174, y: 2.8393, z: 1}
+  m_LocalScale: {x: 9.3, y: 2.8393, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1600360304}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -19, y: -34}
+  m_AnchoredPosition: {x: 60, y: -34}
   m_SizeDelta: {x: 100, y: 100}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1036669564
@@ -44896,8 +44903,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 151.2, y: -3}
-  m_SizeDelta: {x: 200, y: 50}
+  m_AnchoredPosition: {x: 181.2, y: -3}
+  m_SizeDelta: {x: 260, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1474530167
 MonoBehaviour:
@@ -44949,9 +44956,9 @@ MonoBehaviour:
   m_fontSize: 36
   m_fontSizeBase: 36
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 20
+  m_fontSizeMax: 36
   m_fontStyle: 1
   m_HorizontalAlignment: 1
   m_VerticalAlignment: 256
@@ -44963,7 +44970,7 @@ MonoBehaviour:
   m_lineSpacingMax: 0
   m_paragraphSpacing: 0
   m_charWidthMaxAdj: 0
-  m_TextWrappingMode: 1
+  m_TextWrappingMode: 0
   m_wordWrappingRatios: 0.4
   m_overflowMode: 0
   m_linkedTextComponent: {fileID: 0}

@@ -18,6 +18,7 @@ public class BuildingManager : MonoBehaviour
     private GameObject currentSelectedBuildingClone;
     [SerializeField] private Material[] materials = new Material[2];
 
+    [SerializeField, Min(0f)] private float constructionDuration = 5f;
     private UiManager uiManager;
     public string Status { get; private set; } = "Choose a building, then place it.";
     public bool HasSelection => currentBuidlingCard != null;
@@ -188,6 +189,7 @@ public class BuildingManager : MonoBehaviour
         CityStructure condition = placed.GetComponent<CityStructure>();
         if (condition == null) condition = placed.AddComponent<CityStructure>();
         condition.Configure("Construction", Color.white);
+        condition.BeginConstruction(owner, constructionDuration);
         FindAnyObjectByType<CityPowerOutage>()?.IncludeBuilding(placed);
         if (placed.GetComponentInChildren<Collider>() == null)
         {
@@ -201,7 +203,7 @@ public class BuildingManager : MonoBehaviour
             }
         }
         owner.StoreNewBuilding(placed, new List<Vector3>(occupied));
-        Status = card.name + " built ($" + cost + ").";
+        Status = card.name + " under construction ($" + cost + ").";
         return true;
     }
 

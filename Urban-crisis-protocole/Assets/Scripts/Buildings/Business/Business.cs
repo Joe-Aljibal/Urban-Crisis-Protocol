@@ -6,7 +6,13 @@ public class Business : MonoBehaviour, IBuilding, ISellable, IBuildingUiData
     [SerializeField] BusinessesSO businessSO;
     CityData city = Cities.cities["PLAYER"];
     bool registered;
-    void Start() { registered = true; city.RegisterBuilding(this); city.AddResearchPoints(businessSO.GetResearchOutput()); }
+    void Start()
+    {
+        registered = true;
+        city.RegisterBuilding(this);
+        var condition = GetComponent<CityStructure>();
+        if (condition == null || !condition.HasTimedConstruction) city.AddResearchPoints(businessSO.GetResearchOutput());
+    }
     void OnDestroy() { if (registered) { registered = false; city.UnregisterBuilding(this); city.RemoveBuilding(gameObject); } }
     public void SetCityData(CityData data) { city = data ?? Cities.cities["PLAYER"]; }
     public bool CanPlace() => city.GetMoney >= GetPrice();
@@ -16,17 +22,10 @@ public class Business : MonoBehaviour, IBuilding, ISellable, IBuildingUiData
     public void Deactivate(int electricityLost, int workersLost) => city.SetBuildingAvailable(this, false);
     public void ReceiveElectricity(int value) => city.RecalculateBuildings();
     public void ReceiveWorkers(int value) => city.RecalculateBuildings();
-    int power; public int workersReceived; bool active; float cooldown;
+    int power; public int workersReceived; bool active;
     public int PowerDemand => businessSO.GetElectricityNeeded();
     public int WorkerDemand => businessSO.GetWorkersNeeded();
     public void ApplySupply(int p, int workers, bool available) { power = p; workersReceived = workers; active = available && HasEnoughElectricity() && HasEnoughWorkers(); }
-    void Update()
-    {
-        if (!active) { cooldown = 0; return; }
-        cooldown += Time.deltaTime;
-        int seconds = Mathf.FloorToInt(cooldown);
-        if (seconds > 0) { city.AddMoney(businessSO.GetProfit() * seconds); cooldown -= seconds; }
-    }
     public int GetProfit() => businessSO.GetProfit();
     public int GetWorkerPopulation() => workersReceived;
     public int GetPopulation() => WorkerDemand;

@@ -19,6 +19,7 @@ public class BombFallController : MonoBehaviour
     // [SerializeField]
     // private float impactLeadOffset = 0f;
 
+    [SerializeField, Min(1f)] private float maximumFallSpeed = 15f;
     private bool isFalling;
     private bool impactSoundStarted;
 
@@ -32,6 +33,7 @@ public class BombFallController : MonoBehaviour
     private void EnsureSources()
     {
         fallSource = GetComponent<AudioSource>();
+        if (fallSource == null) fallSource = gameObject.AddComponent<AudioSource>();
         fallSource.playOnAwake = false;
         impactSource = gameObject.AddComponent<AudioSource>();
         impactSource.playOnAwake = false;
@@ -52,6 +54,14 @@ public class BombFallController : MonoBehaviour
             fallSource.loop = true;
             fallSource.Play();
         }
+    }
+
+    private void FixedUpdate()
+    {
+        if (!isFalling || rb == null) return;
+        Vector3 velocity = rb.linearVelocity;
+        velocity.y = Mathf.Max(velocity.y, -maximumFallSpeed);
+        rb.linearVelocity = velocity;
     }
 
     public void PlayImpactSound()

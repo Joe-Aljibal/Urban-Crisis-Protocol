@@ -7,6 +7,58 @@ public partial class CityData
     private readonly List<IBuilding> buildings = new();
     private readonly HashSet<IBuilding> suspendedBuildings = new();
     private bool powerOutage;
+    private float simulationRemainder;
+    public float IncomePerSecond { get; private set; }
+    public float ExpensesPerSecond { get; private set; }
+    public float NetPerSecond => IncomePerSecond - ExpensesPerSecond;
+
+    public float GetBuildingIncome(IBuilding building)
+    {
+        if (powerOutage || !Available(building)) return 0f;
+        var component = building as Behaviour;
+        if (component == null || !component.isActiveAndEnabled) return 0f;
+        var structure = component.GetComponent<CityStructure>();
+        float condition = structure != null ? structure.Condition : 1f;
+        if (building is Business business && business.HasEnoughElectricity())
+            return business.GetProfit() * (business.WorkerDemand > 0 ? (float)business.GetWorkerPopulation() / business.WorkerDemand : 1f) * condition;
+        if (building is GambleBuilding gamble && gamble.HasEnoughElectricity())
+            return gamble.GetProfit() * (gamble.WorkerDemand > 0 ? (float)gamble.GetWorkerPopulation() / gamble.WorkerDemand : 1f) * condition;
+        return 0f;
+    }
+    public int HousingCapacity { get; private set; }
+
+    // Called once by the world clock using scaled simulation time.
+    public void AdvanceSimulation(float deltaTime)
+    {
+        if (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f) return;
+        simulationRemainder += deltaTime;
+        while (simulationRemainder >= 1f)
+        {
+            simulationRemainder -= 1f;
+            SimulateSecond();
+        }
+    }
+
+    private void SimulateSecond()
+    {
+        RecalculateBuildings();
+        int jobs = 0;
+        foreach (var building in buildings)
+        {
+            if (!Available(building)) continue;
+            if (building is Business business) jobs += business.WorkerDemand;
+            else if (building is GambleBuilding gamble) jobs += gamble.WorkerDemand;
+            else if (building is MilitaryBase military) jobs += military.WorkerDemand;
+            else if (building is HutStation hut) jobs += hut.WorkerDemand;
+        }
+        // A base population can settle before jobs exist, avoiding a housing/jobs deadlock.
+        float demand = HousingCapacity > 0 ? Mathf.Clamp01(0.5f + (float)jobs / HousingCapacity) : 0f;
+        foreach (var building in buildings)
+            if (building is House house) house.AdvanceResidents(1f, demand, Available(house));
+        RecalculateBuildings();
+        if (NetPerSecond != 0f) AddMoney(NetPerSecond);
+    }
+
 
     public void RegisterBuilding(IBuilding building)
     {
@@ -32,6 +84,7 @@ public partial class CityData
         workerDependants.Clear(); waterProviders.Clear(); waterDependants.Clear();
         population = workingPopulation = electricityTotal = electricityUsed = waterTotal = waterUsed = food = 0;
         money = 2000; researchPoints = 20; powerOutage = false;
+        simulationRemainder = IncomePerSecond = ExpensesPerSecond = 0f; HousingCapacity = employablePopulation = 0;
         InitializeResources();
         housesUnlocked.Clear(); housesUnlocked.Add(BuildingTypes.SmallHouse);
         businessesUnlocked.Clear(); businessesUnlocked.Add(BuildingTypes.GasStation);
@@ -56,6 +109,7 @@ public partial class CityData
     {
         buildings.RemoveAll(b => (b as Component) == null);
         population = workingPopulation = electricityTotal = electricityUsed = waterTotal = waterUsed = 0;
+        HousingCapacity = 0; IncomePerSecond = ExpensesPerSecond = 0f;
         foreach (var b in buildings)
         {
             if (!Available(b)) continue;
@@ -86,9 +140,15 @@ public partial class CityData
                 bool available = Available(b) && !powerOutage;
                 int supplied = available ? Allocate(ref water, h.WaterDemand) : 0;
                 h.ApplySupply(powers[b], supplied, Available(b), available);
-                if (h.IsActive()) { population += h.GetPopulation(); workers += h.GetPopulation(); }
+                if (Available(h))
+                {
+                    HousingCapacity += h.Capacity;
+                    population += h.Residents;
+                    if (h.IsActive()) workers += h.Residents;
+                }
             }
         waterUsed = waterTotal - water;
+        employablePopulation = workers;
         foreach (var b in buildings)
         {
             bool available = Available(b) && !powerOutage;
@@ -114,5 +174,17 @@ public partial class CityData
             }
             else if (b is Electricity e) e.ApplySupply(available);
         }
+        foreach (var b in buildings)
+        {
+            if (!Available(b)) continue;
+            IncomePerSecond += GetBuildingIncome(b);
+            // Infrastructure and businesses still need upkeep during an outage.
+            if (b is MilitaryBase military)
+                ExpensesPerSecond += military.IsActive() ? military.Upkeep : 0f;
+            else if (b is Business || b is GambleBuilding || b is Electricity || b is Water || b is HutStation)
+                ExpensesPerSecond += Mathf.Max(0, b.GetPrice()) * 0.0005f;
+        }
+        IncomePerSecond = (float)System.Math.Round(IncomePerSecond, 2, System.MidpointRounding.AwayFromZero);
+        ExpensesPerSecond = (float)System.Math.Round(ExpensesPerSecond, 2, System.MidpointRounding.AwayFromZero);
     }
 }

@@ -13,7 +13,17 @@ public class JackCityUI : MonoBehaviour
     private IBuilding selected;
     private GameObject selectedObject;
     private Label placementStatus;
+    private Label financeStatus;
+    private Label alertStatus;
+    private CityPowerOutage outage;
     private Button placeButton;
+    private Button repairButton;
+    private Label hoverTooltip;
+    private Label progressText;
+    private VisualElement progressTrack;
+    private VisualElement progressFill;
+    private float nextHoverCheck;
+    [SerializeField, Min(0.1f)] private float repairDuration = 6f;
     private bool showCards;
     private int section = -1;
 
@@ -54,6 +64,25 @@ public class JackCityUI : MonoBehaviour
         placementStatus.style.paddingBottom = 6;
         placementStatus.style.display = DisplayStyle.None;
         root.Add(placementStatus);
+        financeStatus = new Label { tooltip = "Gross income, upkeep, and net income per simulated second" };
+        financeStatus.style.position = Position.Absolute;
+        financeStatus.style.top = 230;
+        financeStatus.style.left = 20;
+        financeStatus.style.color = Color.white;
+        financeStatus.style.backgroundColor = new Color(0.12f, 0.12f, 0.14f, 0.9f);
+        financeStatus.style.paddingLeft = 8;
+        financeStatus.style.paddingRight = 8;
+        root.Add(financeStatus);
+        alertStatus = new Label();
+        alertStatus.style.position = Position.Absolute;
+        alertStatus.style.top = 256;
+        alertStatus.style.left = 20;
+        alertStatus.style.color = Color.white;
+        alertStatus.style.backgroundColor = new Color(0.55f, 0.18f, 0.08f, 0.94f);
+        alertStatus.style.paddingLeft = 8;
+        alertStatus.style.paddingRight = 8;
+        alertStatus.style.display = DisplayStyle.None;
+        root.Add(alertStatus);
         placeButton = new Button(() => FindAnyObjectByType<BuildingManager>()?.PlaceSelectedInBuildArea()) { text = "Place automatically" };
         placeButton.style.position = Position.Absolute;
         placeButton.style.top = 90;
@@ -67,12 +96,49 @@ public class JackCityUI : MonoBehaviour
         for (int i = 0; i < buttons.Length; i++)
         {
             int index = i;
-            root.Q<Button>(buttons[i]).clicked += () => ShowSection(index);
+            var button = root.Q<Button>(buttons[i]);
+            button.clicked += () => ShowSection(index);
+            button.tooltip = new[] { "Housing", "Businesses", "Electricity", "Water", "Military", "Research" }[i];
         }
         root.Q<Button>("ResearchTreeButton").clicked += () => research.ToggleResearchPage();
-        root.Q<Button>("SellButton").clicked += SellSelected;
+        var sellButton = root.Q<Button>("SellButton");
+        sellButton.clicked += SellSelected;
+        sellButton.tooltip = "Sell the selected building for 80% of its price.";
+        var popup = root.Q("BuildingPopUp");
+        var closeBuilding = new Button(CloseBuilding) { text = "×", name = "CloseBuildingButton", tooltip = "Close building details" };
+        closeBuilding.style.position = Position.Absolute;
+        closeBuilding.style.right = 4;
+        closeBuilding.style.top = 4;
+        closeBuilding.style.width = 34;
+        closeBuilding.style.height = 34;
+        closeBuilding.style.fontSize = 20;
+        popup.Add(closeBuilding);
+        progressText = new Label { name = "OperationProgressText" };
+        progressText.style.color = Color.white;
+        progressTrack = new VisualElement { name = "OperationProgress" };
+        progressTrack.style.height = 12;
+        progressTrack.style.backgroundColor = new Color(0.16f, 0.18f, 0.21f);
+        progressFill = new VisualElement();
+        progressFill.style.height = 12;
+        progressFill.style.backgroundColor = new Color(0.22f, 0.78f, 0.48f);
+        progressTrack.Add(progressFill);
+        popup.Insert(popup.childCount - 2, progressText);
+        popup.Insert(popup.childCount - 2, progressTrack);
+        repairButton = new Button(RepairSelected) { text = "Repair", tooltip = "Repair this building over time; the cost is shown on the button." };
+        repairButton.name = "RepairButton";
+        popup.Insert(popup.childCount - 2, repairButton);
+        hoverTooltip = new Label { name = "BuildingHoverTooltip", pickingMode = PickingMode.Ignore };
+        hoverTooltip.style.position = Position.Absolute;
+        hoverTooltip.style.color = Color.white;
+        hoverTooltip.style.backgroundColor = new Color(0.08f, 0.1f, 0.13f, 0.96f);
+        hoverTooltip.style.paddingLeft = 8;
+        hoverTooltip.style.paddingRight = 8;
+        hoverTooltip.style.paddingTop = 5;
+        hoverTooltip.style.paddingBottom = 5;
+        hoverTooltip.style.display = DisplayStyle.None;
+        root.Add(hoverTooltip);
         var speedButton = root.Q<Button>("SpeedButton");
-        if (speedButton != null) speedButton.clicked += () => FindAnyObjectByType<DayNightCycle>()?.ToggleSpeed();
+        if (speedButton != null) { speedButton.tooltip = "Switch between normal and double simulation speed."; speedButton.clicked += () => FindAnyObjectByType<DayNightCycle>()?.ToggleSpeed(); }
         var population = root.Q<Label>("PopulationValue");
         if (population != null) population.tooltip = "Available residents / total residents";
         SetupAction("CasinoButton", "ToolbarIcons/Casino", "Casino", () => ShowActionSection(6));
@@ -91,6 +157,7 @@ public class JackCityUI : MonoBehaviour
             button.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
         }
         else button.text = fallback;
+        button.tooltip = fallback;
         button.clicked += action;
     }
 
@@ -107,7 +174,20 @@ public class JackCityUI : MonoBehaviour
             placementStatus.style.display = manager.HasSelection ? DisplayStyle.Flex : DisplayStyle.None;
             placeButton.style.display = manager.HasSelection ? DisplayStyle.Flex : DisplayStyle.None;
         }
+        float dashboardBottom = ResourceUIManager.PanelBottom;
+        float uiScale = Screen.height > 0 && root.resolvedStyle.height > 0 ? root.resolvedStyle.height / Screen.height : 1f;
+        if (financeStatus != null) financeStatus.style.top = (dashboardBottom + 8f) * uiScale;
+        if (alertStatus != null) alertStatus.style.top = (dashboardBottom + 34f) * uiScale;
         Set("MoneyValue", "$" + p.FormattedMoney);
+        if (financeStatus != null) financeStatus.text = $"Income ${p.IncomePerSecond:F2}/s  |  Upkeep ${p.ExpensesPerSecond:F2}/s  |  Net ${p.NetPerSecond:F2}/s";
+        if (outage == null) outage = FindAnyObjectByType<CityPowerOutage>();
+        var fire = CityFireEvent.Instance;
+        string alert = outage != null && outage.IsActive ? outage.Status : fire != null && fire.HasAlert ? fire.Status : null;
+        if (alertStatus != null)
+        {
+            alertStatus.text = alert ?? "";
+            alertStatus.style.display = alert == null ? DisplayStyle.None : DisplayStyle.Flex;
+        }
         Set("PopulationValue", p.GetAvailablePopulation + " / " + p.GetPopulation);
         Set("ElectricityValue", p.GetElectricityUsed + " / " + p.GetElectricity);
         Set("WaterValue", p.GetWaterUsed + " / " + p.GetWater);
@@ -115,6 +195,7 @@ public class JackCityUI : MonoBehaviour
         Set("ResearchPoints", p.GetResearchPoints().ToString("F0"));
         var speedButton = root.Q<Button>("SpeedButton");
         if (speedButton != null) speedButton.text = Time.timeScale == 0f ? "Pause" : (Time.timeScale > 1f ? "2x" : "1x");
+        UpdateBuildingHover();
         if (selected != null && selectedObject != null) UpdateSelectedBuilding();
         else if (selected != null) { selected = null; root.Q("BuildingPopUp").style.display = DisplayStyle.None; }
         if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame || Camera.main == null) return;
@@ -265,11 +346,14 @@ public class JackCityUI : MonoBehaviour
     private void UpdateSelectedBuilding()
     {
         if (selected == null || selectedObject == null) return;
+        var condition = selectedObject.GetComponent<CityStructure>();
         string status;
-        if (selected.IsActive())
+        if (condition != null && condition.IsUnderConstruction) status = "Under construction";
+        else if (condition != null && condition.IsRepairing) status = "Repair in progress";
+        else if (selected.IsActive())
         {
-            int income = selected is Business b ? b.GetProfit() : selected is GambleBuilding g ? g.GetProfit() : 0;
-            status = income > 0 ? "Operating: +$" + income + " / game second" : "Operating";
+            float income = PlayerInfo.Instance.GetBuildingIncome(selected);
+            status = income > 0 ? "Operating: +$" + income.ToString("0.##") + " / game second" : "Operating";
         }
         else
         {
@@ -279,12 +363,88 @@ public class JackCityUI : MonoBehaviour
             if (selected is House house && house.GetWaterNeeded() > 0) missing.Add(house.GetWaterNeeded() + " water");
             status = missing.Count > 0 ? "Needs: " + string.Join(", ", missing) : "Inactive (damaged or power outage)";
         }
+        float partialIncome = PlayerInfo.Instance.GetBuildingIncome(selected);
+        if (!selected.IsActive() && partialIncome > 0f) status += $" | Income ${partialIncome:F2}/s";
+        if (selected is House residence) status += $" | Residents {residence.Residents} / {residence.Capacity}";
+        if (condition != null) status += $" | Condition {condition.Condition * 100f:F0}%";
         Set("BuildingStatus", status);
+        bool inProgress = condition != null && (condition.IsUnderConstruction || condition.IsRepairing);
+        progressText.style.display = inProgress ? DisplayStyle.Flex : DisplayStyle.None;
+        progressTrack.style.display = inProgress ? DisplayStyle.Flex : DisplayStyle.None;
+        if (inProgress)
+        {
+            progressText.text = (condition.IsUnderConstruction ? "Construction " : "Repair ") + Mathf.RoundToInt(condition.OperationProgress * 100f) + "%";
+            progressFill.style.width = new Length(condition.OperationProgress * 100f, LengthUnit.Percent);
+        }
+        int repairCost = Mathf.Max(25, Mathf.CeilToInt(selected.GetPrice() * 0.1f));
+        repairButton.text = "Repair ($" + repairCost + ")";
+        repairButton.SetEnabled(condition != null && condition.IsDamaged && !inProgress &&
+            (condition.Owner == null || condition.Owner == PlayerInfo.Instance) && PlayerInfo.Instance.GetMoney >= repairCost);
         int supplied = selected.GetElectricityReceived();
         Set("RessourceNeeded2Text", supplied + " / " + (supplied + selected.GetElectricityNeeded()));
-        if (selected is Business business) Set("ProductionText", selected.IsActive() ? "+$" + business.GetProfit() + "/s" : "$0/s");
-        else if (selected is GambleBuilding gamble) Set("ProductionText", selected.IsActive() ? "+$" + gamble.GetProfit() + "/s" : "$0/s");
+        if (selected is Business || selected is GambleBuilding) Set("ProductionText", "+$" + partialIncome.ToString("F2") + "/s");
     }
+    private void RepairSelected()
+    {
+        if (selected == null || selectedObject == null) return;
+        var structure = selectedObject.GetComponent<CityStructure>();
+        if (structure == null || !structure.IsDamaged || structure.IsUnderConstruction || structure.IsRepairing ||
+            (structure.Owner != null && structure.Owner != PlayerInfo.Instance)) return;
+        int cost = Mathf.Max(25, Mathf.CeilToInt(selected.GetPrice() * 0.1f));
+        if (!PlayerInfo.Instance.TrySpend(cost)) return;
+        if (!structure.BeginRepair(repairDuration)) PlayerInfo.Instance.AddMoney(cost);
+    }
+
+    private void UpdateBuildingHover()
+    {
+        if (hoverTooltip == null || Mouse.current == null || Camera.main == null) return;
+        Vector2 pos = Mouse.current.position.ReadValue();
+        if (Time.unscaledTime >= nextHoverCheck)
+        {
+            nextHoverCheck = Time.unscaledTime + 0.12f;
+            hoverTooltip.style.display = DisplayStyle.None;
+            if (pos.y < 160f || CityFireEvent.IsPointerOverPanel || CityConstruction.IsPointerOverPanel ||
+                IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard ||
+                (selectedObject != null && pos.x > Screen.width - 340f && pos.y > Screen.height * 0.2f)) return;
+            if (Physics.Raycast(Camera.main.ScreenPointToRay(pos), out RaycastHit hit))
+            {
+                var structure = hit.collider.GetComponentInParent<CityStructure>();
+                var building = structure != null ? structure.GetComponent<IBuilding>() : null;
+                if (building != null)
+                {
+                    string name = building.GetBuildingSO() != null ? building.GetBuildingSO().GetBuildingName() : structure.name;
+                    string state = structure.IsUnderConstruction ? "Construction " + Mathf.RoundToInt(structure.OperationProgress * 100f) + "%" :
+                        structure.IsRepairing ? "Repair " + Mathf.RoundToInt(structure.OperationProgress * 100f) + "%" :
+                        building.IsActive() ? "Operating" : "Inactive";
+                    if (!building.IsActive() && !structure.IsUnderConstruction && !structure.IsRepairing)
+                    {
+                        var missing = new List<string>();
+                        if (building.GetElectricityNeeded() > 0) missing.Add(building.GetElectricityNeeded() + " electricity");
+                        if (building.GetWorkersNeeded() > 0) missing.Add(building.GetWorkersNeeded() + " workers");
+                        if (building is House residence && residence.GetWaterNeeded() > 0) missing.Add(residence.GetWaterNeeded() + " water");
+                        if (missing.Count > 0) state += ": needs " + string.Join(", ", missing);
+                    }
+                    hoverTooltip.text = name + "\n" + state + " · Condition " + Mathf.RoundToInt(structure.Condition * 100f) + "%\nClick for details";
+                    hoverTooltip.style.display = DisplayStyle.Flex;
+                }
+            }
+        }
+        if (hoverTooltip.style.display == DisplayStyle.Flex && Screen.width > 0 && Screen.height > 0)
+        {
+            float width = root.resolvedStyle.width > 0f ? root.resolvedStyle.width : Screen.width;
+            float height = root.resolvedStyle.height > 0f ? root.resolvedStyle.height : Screen.height;
+            hoverTooltip.style.left = Mathf.Clamp((pos.x + 16f) / Screen.width * width, 0f, Mathf.Max(0f, width - 220f));
+            hoverTooltip.style.top = Mathf.Clamp((Screen.height - pos.y + 16f) / Screen.height * height, 0f, Mathf.Max(0f, height - 80f));
+        }
+    }
+
+    private void CloseBuilding()
+    {
+        selected = null;
+        selectedObject = null;
+        root.Q("BuildingPopUp").style.display = DisplayStyle.None;
+    }
+
     private void SellSelected()
     {
         if (selected is ISellable sellable) sellable.Sell();

@@ -11,7 +11,6 @@ public class MilitaryBase : MonoBehaviour, IBuilding, ISellable
 
     Solider[] soldiers;
     int electricityReceived = 0;
-    float cooldown = 0;
     bool isActive = false; // la base ne defend qu'une fois alimentee
     bool isDeleted = false;
 
@@ -33,21 +32,7 @@ public class MilitaryBase : MonoBehaviour, IBuilding, ISellable
             $"electricite {electricityReceived}/{militaryBaseSO.electricityNeeded}");
     }
 
-    // Meme role que PlayerInfo.ElectrifyBuildings(), mais sur une copie de la liste :
-    // une centrale vide se retire de electricityProviders pendant le parcours, ce qui
-    // fait planter l'original ("Collection was modified").
-    void Update()
-    {
-        if (!isActive) return;
-        cooldown += Time.deltaTime;
-        int seconds = Mathf.FloorToInt(cooldown);
-        if (seconds > 0)
-        {
-            playerInfo.addMoney(-militaryBaseSO.upkeep * seconds);
-            cooldown -= seconds;
-        }
-    }
-
+    public float Upkeep => Mathf.Max(0f, militaryBaseSO.upkeep);
     public int PowerDemand => militaryBaseSO.electricityNeeded;
     public int WorkerDemand => militaryBaseSO.population;
     private int workersReceived;
@@ -79,7 +64,6 @@ public class MilitaryBase : MonoBehaviour, IBuilding, ISellable
     {
         if (isActive == active) return;
         isActive = active;
-        cooldown = 0;
         if (active) { if (!activeBases.Contains(this)) activeBases.Add(this); }
         else activeBases.Remove(this);
         foreach (Solider soldier in soldiers) if (soldier != null) soldier.SetOnDuty(active);
@@ -113,7 +97,7 @@ public class MilitaryBase : MonoBehaviour, IBuilding, ISellable
     public int GetPopulation() => militaryBaseSO.population;
     public int GetPrice() => militaryBaseSO.price;
     public int GetElectricityReceived() => electricityReceived;
-    public int GetElectricityNeeded() => militaryBaseSO.electricityNeeded;
+    public int GetElectricityNeeded() => Mathf.Max(0, PowerDemand - electricityReceived);
     public bool CanPlace() => militaryBaseSO.CanPlace();
     public void SetCityData(CityData data) => playerInfo = data ?? Cities.cities["PLAYER"];
 

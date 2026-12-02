@@ -6,7 +6,13 @@ public class House : MonoBehaviour, IBuilding, ISellable, IBuildingUiData
     [SerializeField] public HousesSO houseSO;
     CityData city = Cities.cities["PLAYER"];
     bool registered;
-    void Start() { registered = true; city.RegisterBuilding(this); city.AddResearchPoints(houseSO.GetResearchOutput()); }
+    void Start()
+    {
+        registered = true;
+        city.RegisterBuilding(this);
+        var condition = GetComponent<CityStructure>();
+        if (condition == null || !condition.HasTimedConstruction) city.AddResearchPoints(houseSO.GetResearchOutput());
+    }
     void OnDestroy() { if (registered) { registered = false; city.UnregisterBuilding(this); city.RemoveBuilding(gameObject); } }
     public void SetCityData(CityData data) { city = data ?? Cities.cities["PLAYER"]; }
     public bool CanPlace() => city.GetMoney >= GetPrice();
@@ -17,6 +23,17 @@ public class House : MonoBehaviour, IBuilding, ISellable, IBuildingUiData
     public void ReceiveElectricity(int value) => city.RecalculateBuildings();
     public void ReceiveWorkers(int value) => city.RecalculateBuildings();
     int power, water; bool active;
+    private float residents;
+    public int Capacity => Mathf.Max(0, houseSO.GetPopulation());
+    public int Residents => Mathf.Clamp(Mathf.FloorToInt(residents + 0.0001f), 0, Capacity);
+    public void AdvanceResidents(float seconds, float demandFactor, bool intact)
+    {
+        float condition = 1f;
+        var structure = GetComponent<CityStructure>();
+        if (structure != null) condition = structure.Condition;
+        float target = intact && active ? Capacity * demandFactor * condition : 0f;
+        residents = Mathf.MoveTowards(residents, target, Mathf.Max(1f, Capacity / 10f) * seconds);
+    }
     public int PowerDemand => houseSO.GetElectricityNeeded();
     public int WaterDemand => houseSO.GetWaterNeeded();
     public void ApplySupply(int p, int w, bool intact, bool available) { power = p; water = w; active = intact && available && HasEnoughElectricity() && HasEnoughWater(); }

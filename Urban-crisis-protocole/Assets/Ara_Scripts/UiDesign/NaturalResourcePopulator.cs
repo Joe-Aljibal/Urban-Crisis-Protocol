@@ -17,7 +17,7 @@ public class NaturalResourcePopulator : MonoBehaviour
     private const float ResourceMaximumWidth = 1.2f;
     private const float ResourceMinimumHeight = 0.85f;
     private const float ResourceMaximumHeight = 1.3f;
-    private const int MaximumPositionAttempts = 100;
+    private const int MaximumPositionAttempts = 300;
 
     [SerializeField, Range(0.1f, 1f)] private float resourceVisualScale = 0.5f;
     [SerializeField] private GameObject treeTemplate;
@@ -29,24 +29,29 @@ public class NaturalResourcePopulator : MonoBehaviour
     [SerializeField] private Transform mountainParent;
     [SerializeField] private Vector2 territorySize = new Vector2(60f, 75f);
     [SerializeField] private float resourceBandWidth = 40f;
-    [SerializeField] private int treesPerSide = 5;
-    [SerializeField] private int bushesPerSide = 2;
-    [SerializeField] private int rocksPerSide = 1;
+    [SerializeField] private int treesPerSide = 24;
+    [SerializeField] private int bushesPerSide = 10;
+    [SerializeField] private int rocksPerSide = 6;
     [SerializeField] private Vector2 mapSize = new Vector2(540f, 350f);
     [SerializeField] private Vector2 existingMapSize = new Vector2(230f, 155f);
-    [SerializeField] private int outerTreesPerArea = 72;
-    [SerializeField] private int outerBushesPerArea = 36;
-    [SerializeField] private int outerRocksPerArea = 14;
-    [SerializeField] private int mountainsPerLongSide = 8;
-    [SerializeField] private int mountainsPerShortSide = 5;
+    [SerializeField] private int outerTreesPerArea = 230;
+    [SerializeField] private int outerBushesPerArea = 90;
+    [SerializeField] private int outerRocksPerArea = 50;
+    [SerializeField] private int centerTreesPerArea = 100;
+    [SerializeField] private int centerBushesPerArea = 40;
+    [SerializeField] private int centerRocksPerArea = 25;
+    [SerializeField] private float riverResourceClearance = 12f;
+    [SerializeField] private float townCenterClearance = 18f;
+    [SerializeField] private int mountainsPerLongSide = 14;
+    [SerializeField] private int mountainsPerShortSide = 9;
     [SerializeField] private float mountainEdgeInset = 20f;
     [SerializeField] private float mountainBandDepth = 35f;
     [SerializeField] private float riverMountainClearance = 45f;
-    [SerializeField] private float minimumSpacing = 8f;
+    [SerializeField] private float minimumSpacing = 4.5f;
     [SerializeField] private float emptySpace = 0.3f;
     [SerializeField] private float positionVariation = 0.25f;
-    [SerializeField] private float outerTopMargin = 30f;
-    [SerializeField] private float emptyAreaRadius = 26f;
+    [SerializeField] private float outerTopMargin = 0f;
+    [SerializeField] private float emptyAreaRadius = 10f;
     [SerializeField] private Vector2[] emptyAreaCenters =
     {
         new Vector2(-210f, 90f),
@@ -114,6 +119,7 @@ public class NaturalResourcePopulator : MonoBehaviour
         GenerateResourcesAroundTown(humanTown);
         GenerateResourcesAroundTown(aiTown);
         GenerateResourcesOnOuterGround();
+        GenerateResourcesOnCentralEdges();
         GenerateMountains();
     }
 
@@ -230,6 +236,21 @@ public class NaturalResourcePopulator : MonoBehaviour
         GenerateOuterArea(new Vector2(-horizontalOffset, verticalOffset), size);
     }
 
+    // Fill the northern and southern central strips on both sides of the river.
+    private void GenerateResourcesOnCentralEdges()
+    {
+        float width = existingMapSize.x * Half - riverResourceClearance;
+        float height = (mapSize.y - existingMapSize.y) * Half;
+        if (width <= 0f || height <= 0f) return;
+        float x = riverResourceClearance + width * Half;
+        float z = existingMapSize.y * Half + height * Half;
+        Vector2 size = new Vector2(width, height);
+        foreach (float side in new[] { -1f, 1f })
+            foreach (float edge in new[] { -1f, 1f })
+                GenerateArea(new Vector2(side * x, edge * z), size,
+                    centerTreesPerArea, centerBushesPerArea, centerRocksPerArea);
+    }
+
     private void GenerateOuterArea(Vector2 center, Vector2 size)
     {
         GenerateArea(
@@ -253,6 +274,15 @@ public class NaturalResourcePopulator : MonoBehaviour
         List<Vector2> positions = CreateNaturalPositions(center, size, totalAmount);
 
         MixPositions(positions);
+        // Keep the requested mix if a crowded area cannot fit every resource.
+        if (positions.Count < totalAmount && totalAmount > 0)
+        {
+            int placedTrees = Mathf.RoundToInt((float)positions.Count * treeAmount / totalAmount);
+            int placedBushes = Mathf.RoundToInt((float)positions.Count * bushAmount / totalAmount);
+            treeAmount = Mathf.Clamp(placedTrees, 0, positions.Count);
+            bushAmount = Mathf.Clamp(placedBushes, 0, positions.Count - treeAmount);
+            rockAmount = positions.Count - treeAmount - bushAmount;
+        }
         CreateResources(treeTemplate, ResourceType.Wood, treeAmount, positions, 0);
         CreateResources(bushTemplate, ResourceType.Wood, bushAmount, positions, treeAmount);
         CreateResources(
@@ -274,6 +304,7 @@ public class NaturalResourcePopulator : MonoBehaviour
     {
         for (int index = 0; index < amount; index++)
         {
+            if (firstPosition + index >= positions.Count) break;
             Vector2 mapPosition = positions[firstPosition + index];
             Vector3 position = new Vector3(
                 mapPosition.x,
@@ -324,7 +355,11 @@ public class NaturalResourcePopulator : MonoBehaviour
         }
 
         while (positions.Count < amount)
-            SavePosition(FindFreePosition(center, size), positions);
+        {
+            Vector2 candidate = FindFreePosition(center, size);
+            if (!IsPositionFree(candidate)) break;
+            SavePosition(candidate, positions);
+        }
 
         return positions;
     }
@@ -400,6 +435,9 @@ public class NaturalResourcePopulator : MonoBehaviour
 
     private bool IsPositionFree(Vector2 position)
     {
+        if (Mathf.Abs(position.x) < riverResourceClearance) return false;
+        if (humanTown != null && Vector2.Distance(position, new Vector2(humanTown.position.x, humanTown.position.z)) < townCenterClearance) return false;
+        if (aiTown != null && Vector2.Distance(position, new Vector2(aiTown.position.x, aiTown.position.z)) < townCenterClearance) return false;
         foreach (Vector2 emptyCenter in emptyAreaCenters)
         {
             if (Vector2.Distance(position, emptyCenter) < emptyAreaRadius)

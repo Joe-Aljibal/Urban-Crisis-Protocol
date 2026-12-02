@@ -146,11 +146,16 @@ public class ExplosionAreaController : MonoBehaviour
         yield return new WaitForSeconds(triggerDuration);
         explosionCollider.enabled = false;
 
-        if (explosionSphere != null)
+        // Let the shockwave subside instead of removing it in one frame.
+        float fadeDuration = 0.6f;
+        float fade = 0f;
+        while (fade < fadeDuration)
         {
-            explosionSphere.gameObject.SetActive(false);
+            fade += Time.deltaTime;
+            UpdateExplosionSphere(explosionRadius * (1f - Mathf.SmoothStep(0f, 1f, fade / fadeDuration)));
+            yield return null;
         }
-
+        if (explosionSphere != null) explosionSphere.gameObject.SetActive(false);
         OnAreaFinished?.Invoke();
     }
 

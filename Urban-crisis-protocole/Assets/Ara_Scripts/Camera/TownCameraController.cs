@@ -54,7 +54,17 @@ public class TownCameraController : MonoBehaviour
     private Camera cameraComponent;
     private Vector3 panOffset;
 
+    private float shakeRemaining;
+    private float shakeDuration;
+    private float shakeStrength;
     private bool dragging;
+
+    public void Shake(float duration, float strength)
+    {
+        shakeDuration = Mathf.Max(0f, duration);
+        shakeRemaining = shakeDuration;
+        shakeStrength = Mathf.Max(0f, strength);
+    }
 
     private Vector2 previousMousePosition;
     private CameraView currentView;
@@ -76,6 +86,7 @@ public class TownCameraController : MonoBehaviour
         HandleZoom();
         HandleRotation();
         HandleMouseDrag();
+        HandleKeyboardMovement();
         MoveCamera();
     }
 
@@ -159,6 +170,18 @@ public class TownCameraController : MonoBehaviour
         }
     }
 
+    private void HandleKeyboardMovement()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null) return;
+        float x = (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f);
+        float z = (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f);
+        if (x == 0f && z == 0f) return;
+        Vector3 right = Vector3.ProjectOnPlane(transform.right, Vector3.up).normalized;
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+        MoveFocus(Vector3.ClampMagnitude(right * x + forward * z, 1f) * townZoom * Time.unscaledDeltaTime);
+    }
+
     private void HandleZoom()
     {
         if (IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard || CityFireEvent.IsPointerOverPanel)
@@ -190,10 +213,17 @@ public class TownCameraController : MonoBehaviour
         Vector3 targetPosition =
             FocusPosition - cameraRotation * Vector3.forward * cameraDistance;
 
+        if (shakeRemaining > 0f && shakeDuration > 0f)
+        {
+            shakeRemaining = Mathf.Max(0f, shakeRemaining - Time.unscaledDeltaTime);
+            float envelope = Mathf.Sin(Mathf.PI * (1f - shakeRemaining / shakeDuration));
+            float t = Time.unscaledTime * 18f;
+            targetPosition += new Vector3(Mathf.PerlinNoise(t, 0f) - 0.5f, Mathf.PerlinNoise(0f, t) - 0.5f, 0f) * (shakeStrength * envelope);
+        }
         transform.position = Vector3.Lerp(
             transform.position,
             targetPosition,
-            movementSmoothness * Time.deltaTime
+            1f - Mathf.Exp(-movementSmoothness * Time.unscaledDeltaTime)
         );
 
         transform.rotation = cameraRotation;
@@ -201,7 +231,7 @@ public class TownCameraController : MonoBehaviour
         cameraComponent.orthographicSize = Mathf.Lerp(
             cameraComponent.orthographicSize,
             townZoom,
-            zoomSmoothness * Time.deltaTime
+            1f - Mathf.Exp(-zoomSmoothness * Time.unscaledDeltaTime)
         );
     }
 

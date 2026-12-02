@@ -18,7 +18,7 @@
             <ui:ScrollView name="BuildingsContainer" mode="Horizontal" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped" focusable="false" class="centered-scroll-view buildings-scroll" style="position: absolute; bottom: -120px; background-color: rgb(45, 45, 48);"/>
         </ui:VisualElement>
         <ui:VisualElement name="StatsContainer" class="stats-container">
-            <ui:VisualElement class="bar-tile">
+            <ui:VisualElement name="MoneyTile" class="bar-tile money-tile">
                 <ui:Label text="💵" class="bar-icon"/>
                 <ui:Label text="Money" class="bar-label"/>
                 <ui:Label name="MoneyValue" text="$X" class="bar-value val-gold"/>

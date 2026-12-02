@@ -43,6 +43,8 @@ public class BombDetonationController : MonoBehaviour, IDetonable
     {
         yield return new WaitForSeconds(explosionDelay);
         CreateExplosionEffect(position);
+        var cameraController = FindAnyObjectByType<TownCameraController>();
+        if (cameraController != null) cameraController.Shake(2f, 2f);
 
         if (explosionArea != null) explosionArea.OnAreaFinished += DestroyBomb;
         OnDetonated?.Invoke(position);
@@ -51,6 +53,8 @@ public class BombDetonationController : MonoBehaviour, IDetonable
 
     private void CreateExplosionEffect(Vector3 position)
     {
+        if (explosionSound != null) AudioSource.PlayClipAtPoint(explosionSound, position, explosionVolume);
+        if (explosionEffect == null) return;
         GameObject newEffect = Instantiate(explosionEffect, position, Quaternion.identity);
 
         // The explosion prefab also contains a looping falling trail. It belongs
@@ -68,10 +72,6 @@ public class BombDetonationController : MonoBehaviour, IDetonable
             emission.enabled = false;
             particles.Play();
             particles.Emit(particles.name == "ExplosionSmoke" ? 35 : 1);
-        }
-        if (explosionSound != null)
-        {
-            AudioSource.PlayClipAtPoint(explosionSound, position, explosionVolume);
         }
         Destroy(newEffect, effectDuration);
     }

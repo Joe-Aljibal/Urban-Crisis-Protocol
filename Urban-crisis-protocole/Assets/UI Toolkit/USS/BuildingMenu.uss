@@ -120,7 +120,7 @@
 .stats-container,
 .bar-spacer {
     height: 50px;
-    width: 468px;
+    width: 510px;
     flex-shrink: 0;
 }
 
@@ -479,3 +479,6 @@ font-size: 15px; margin-bottom: 1px; }
 .rt-dot-available { border-color: rgb(255, 205, 70);  background-color: rgb(30, 34, 44); }
 .rt-dot-unlocked  { border-color: var(--rt-unlocked); background-color: rgb(22, 56, 36); }
 .rt-legend-text   { margin-right: 20px; font-size: 12px; color: var(--text-muted); }
+/* Give the complete currency amount space, including cents. */
+.money-tile { width: 112px; }
+.money-tile .bar-value { width: 100%; font-size: 13px; white-space: nowrap; -unity-text-align: middle-center; }

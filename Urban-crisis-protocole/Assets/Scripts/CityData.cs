@@ -8,6 +8,7 @@ public partial class CityData
 
     int population = 0;
     int workingPopulation = 0;
+    int employablePopulation = 0;
     int electricityTotal = 0;
     int electricityUsed = 0;
     int waterTotal = 0;
@@ -50,13 +51,14 @@ public partial class CityData
     public void AddPopulation(int population)
     {
         this.population += population;
+        employablePopulation = Mathf.Max(0, employablePopulation + population);
         addStat?.Invoke("PopulationValue", $"{population}");
         if (population <= 0) workingPopulation = Mathf.Min(workingPopulation, this.population);
     }
     public int GetPopulation => population;
     public void AddWorkingPopulation(int population) { this.workingPopulation += population; }
     public int GetWorkingPopulation => workingPopulation;
-    public int GetAvailablePopulation => population - workingPopulation;
+    public int GetAvailablePopulation => Mathf.Max(0, employablePopulation - workingPopulation);
 
     public void AddElectricity(int electricity)
     {

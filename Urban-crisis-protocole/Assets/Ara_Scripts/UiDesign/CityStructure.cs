@@ -32,6 +32,73 @@ public class CityStructure : MonoBehaviour, IDestructible
     [SerializeField] private Behaviour[] buildingBehaviours;
     [SerializeField] private bool[] behaviourEnabled;
     private MaterialPropertyBlock properties;
+    private enum Operation { None, Construction, Repair }
+    private Operation operation;
+    private float operationElapsed;
+    private float operationDuration;
+    private float repairRate;
+    private CityData owner;
+    private bool timedConstruction;
+    public bool HasTimedConstruction => timedConstruction;
+    public CityData Owner => owner;
+    public bool IsUnderConstruction => operation == Operation.Construction;
+    public bool IsRepairing => operation == Operation.Repair;
+    public float OperationProgress => operation == Operation.None ? 1f : Mathf.Clamp01(operationElapsed / operationDuration);
+
+    public void BeginConstruction(CityData city, float duration)
+    {
+        owner = city;
+        if (duration <= 0f) return;
+        timedConstruction = true;
+        operation = Operation.Construction;
+        operationElapsed = 0f;
+        operationDuration = duration;
+        IBuilding building = GetComponent<IBuilding>();
+        if (building != null) owner?.SetBuildingAvailable(building, false);
+    }
+
+    public bool BeginRepair(float duration)
+    {
+        if (operation != Operation.None || !IsDamaged) return false;
+        if (duration <= 0f) { Repair(); return true; }
+        operation = Operation.Repair;
+        operationElapsed = 0f;
+        operationDuration = duration;
+        repairRate = (maximumHealth - health) / duration;
+        return true;
+    }
+
+    private void Update() => AdvanceOperation(Time.deltaTime);
+
+    public void AdvanceOperation(float deltaTime)
+    {
+        if (operation == Operation.None || deltaTime <= 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
+        float elapsed = Mathf.Min(deltaTime, operationDuration - operationElapsed);
+        operationElapsed += elapsed;
+        if (operation == Operation.Repair && !destroyed)
+        {
+            health = Mathf.Min(maximumHealth, health + repairRate * elapsed);
+            UpdateAppearance();
+        }
+        if (operationElapsed < operationDuration) return;
+        Operation completed = operation;
+        operation = Operation.None;
+        if (completed == Operation.Construction)
+        {
+            IBuilding building = GetComponent<IBuilding>();
+            if (building != null)
+            {
+                if (owner != null)
+                {
+                    if (building.GetBuildingSO() is HousesSO house) owner.AddResearchPoints(house.GetResearchOutput());
+                    else if (building.GetBuildingSO() is BusinessesSO business) owner.AddResearchPoints(business.GetResearchOutput());
+                    owner.SetBuildingAvailable(building, true);
+                }
+            }
+        }
+        else if (destroyed) Repair();
+        else foreach (CityData city in Cities.cities.Values) city.RecalculateBuildings();
+    }
     [SerializeField] private Color originalColor;
 
     public void Configure(string district, Color color)
@@ -63,6 +130,7 @@ public class CityStructure : MonoBehaviour, IDestructible
 
     public void Repair()
     {
+        if (operation == Operation.Repair) operation = Operation.None;
         health = maximumHealth;
         if (destroyed)
         {
@@ -90,6 +158,13 @@ public class CityStructure : MonoBehaviour, IDestructible
     public void DestroyObject()
     {
         if (destroyed) return;
+        if (operation == Operation.Construction)
+        {
+            operation = Operation.None;
+            IBuilding building = GetComponent<IBuilding>();
+            if (building != null) owner?.SetBuildingAvailable(building, true);
+        }
+        else if (operation == Operation.Repair) operation = Operation.None;
         destroyed = true;
         BlastDebris.Spawn(buildingRenderer);
         health = 0f;

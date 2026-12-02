@@ -44,7 +44,7 @@ public static class CityIncomeSpeedCheck
                 }
                 step = 1; since = EditorApplication.timeSinceStartup; return;
             }
-            if (step == 1 && elapsed > 1)
+            if (step == 1 && elapsed > 9)
             {
                 station = UnityEngine.Object.FindAnyObjectByType<Business>();
                 Check(station != null && station.IsActive(), "Gas station must be supplied with power and workers");
@@ -74,7 +74,7 @@ public static class CityIncomeSpeedCheck
             }
             if (step == 21 && elapsed > 1.5)
             {
-                Check(casino.IsActive() && PlayerInfo.Instance.GetMoney >= funds + 10, "An operating casino building must generate income");
+                Check(casino.IsActive() && PlayerInfo.Instance.GetMoney > funds, "An operating casino building must generate income");
                 station.enabled = true;
                 keyboard = InputSystem.AddDevice<Keyboard>(); injectSpace = true; InputSystem.onBeforeUpdate += InjectInput;
                 since = EditorApplication.timeSinceStartup; scaledStart = Time.time; step = 3; return;

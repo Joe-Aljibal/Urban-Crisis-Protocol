@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections;
 using UnityEngine.InputSystem;
 using System.Collections.Generic;
 
@@ -24,6 +25,8 @@ public class CityFireEvent : MonoBehaviour
     }
 
     private enum Stage { Waiting, Warning, Active, Recovery }
+    public bool HasAlert => stage != Stage.Waiting;
+    public string Status => message;
 
     [SerializeField] private float firstEventDelay = 30f;
     [SerializeField] private float cooldown = 90f;
@@ -34,6 +37,7 @@ public class CityFireEvent : MonoBehaviour
     [SerializeField] private float repairCost = 50f;
     [SerializeField] private float spreadDelay = 10f;
     [SerializeField] private float spreadRadius = 11f;
+    [SerializeField] private AudioClip fireSound;
 
     private Stage stage;
     private float timer;
@@ -44,6 +48,11 @@ public class CityFireEvent : MonoBehaviour
     private bool hasSpread;
     private Vector3 location;
     private GameObject fireVisual;
+    private ParticleSystem flameParticles;
+    private ParticleSystem smokeParticles;
+    private Light fireLight;
+    private Material fireMaterial;
+    private readonly List<GameObject> fadingFires = new List<GameObject>();
     private GameObject damageVisual;
     private TownCameraController townCamera;
     private CityPowerOutage powerOutage;
@@ -70,7 +79,10 @@ public class CityFireEvent : MonoBehaviour
     {
         if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame) TogglePanel();
         if (stage == Stage.Active)
+        {
             UpdateBuildingDamage();
+            UpdateFireVisual();
+        }
         timer -= Time.deltaTime;
         if (timer > 0f || stage == Stage.Recovery)
             return;
@@ -153,10 +165,16 @@ public class CityFireEvent : MonoBehaviour
         hasSpread = false;
         if (affectedBuilding != null) damagedBuildings.Add(affectedBuilding);
         message = "Fire active: nearby collectors are evacuating.";
+        EnsureFireMaterial();
         fireVisual = new GameObject("Fire effect");
-        fireVisual.transform.position = location;
+        Vector3 firePosition = location;
+        Renderer targetRenderer = affectedBuilding != null ? affectedBuilding.GetComponentInChildren<Renderer>() : target != null ? target.GetComponentInChildren<Renderer>() : null;
+        if (targetRenderer != null) firePosition.y = Mathf.Max(location.y, targetRenderer.bounds.max.y - 0.5f);
+        fireVisual.transform.position = firePosition;
         fireVisual.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
         ParticleSystem particles = fireVisual.AddComponent<ParticleSystem>();
+        flameParticles = particles;
+        if (fireMaterial != null) particles.GetComponent<ParticleSystemRenderer>().sharedMaterial = fireMaterial;
         var main = particles.main;
         main.startLifetime = 2f;
         main.startSpeed = 3f;
@@ -169,8 +187,100 @@ public class CityFireEvent : MonoBehaviour
         shape.shapeType = ParticleSystemShapeType.Cone;
         shape.angle = 12f;
         shape.radius = 1.5f;
+        var flameColor = particles.colorOverLifetime;
+        flameColor.enabled = true;
+        var flameGradient = new Gradient();
+        flameGradient.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.8f, 0.25f), 0f), new GradientColorKey(new Color(0.65f, 0.08f, 0.01f), 1f) },
+            new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
+        flameColor.color = flameGradient;
         particles.Play();
+        var smokeObject = new GameObject("Smoke");
+        smokeObject.transform.SetParent(fireVisual.transform, false);
+        smokeParticles = smokeObject.AddComponent<ParticleSystem>();
+        if (fireMaterial != null) smokeParticles.GetComponent<ParticleSystemRenderer>().sharedMaterial = fireMaterial;
+        var smoke = smokeParticles.main;
+        smoke.startLifetime = new ParticleSystem.MinMaxCurve(2f, 4f);
+        smoke.startSpeed = new ParticleSystem.MinMaxCurve(1f, 2f);
+        smoke.startSize = new ParticleSystem.MinMaxCurve(1.5f, 3f);
+        smoke.startColor = new Color(0.22f, 0.21f, 0.2f, 0.5f);
+        smoke.maxParticles = 50;
+        var smokeShape = smokeParticles.shape;
+        smokeShape.shapeType = ParticleSystemShapeType.Cone;
+        smokeShape.angle = 20f;
+        var smokeEmission = smokeParticles.emission;
+        smokeEmission.rateOverTime = 8f;
+        var smokeColor = smokeParticles.colorOverLifetime;
+        smokeColor.enabled = true;
+        var smokeGradient = new Gradient();
+        smokeGradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.gray, 1f) },
+            new[] { new GradientAlphaKey(0.5f, 0f), new GradientAlphaKey(0f, 1f) });
+        smokeColor.color = smokeGradient;
+        smokeParticles.Play();
+        var emberObject = new GameObject("Embers");
+        emberObject.transform.SetParent(fireVisual.transform, false);
+        var embers = emberObject.AddComponent<ParticleSystem>();
+        if (fireMaterial != null) embers.GetComponent<ParticleSystemRenderer>().sharedMaterial = fireMaterial;
+        var emberMain = embers.main;
+        emberMain.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.8f);
+        emberMain.startSpeed = new ParticleSystem.MinMaxCurve(2f, 5f);
+        emberMain.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.22f);
+        emberMain.startColor = new Color(1f, 0.55f, 0.08f, 1f);
+        emberMain.maxParticles = 32;
+        var emberShape = embers.shape;
+        emberShape.shapeType = ParticleSystemShapeType.Cone;
+        emberShape.angle = 25f;
+        var emberEmission = embers.emission;
+        emberEmission.rateOverTime = 8f;
+        embers.Play();
+        var lightObject = new GameObject("Fire light");
+        lightObject.transform.SetParent(fireVisual.transform, false);
+        fireLight = lightObject.AddComponent<Light>();
+        fireLight.type = LightType.Point;
+        fireLight.color = new Color(1f, 0.32f, 0.06f);
+        fireLight.range = 12f;
+        fireLight.shadows = LightShadows.None;
+        if (fireSound != null)
+        {
+            var audio = fireVisual.AddComponent<AudioSource>();
+            audio.clip = fireSound; audio.loop = true; audio.spatialBlend = 1f;
+            audio.minDistance = 8f; audio.maxDistance = 120f; audio.volume = 0.7f; audio.Play();
+        }
+        UpdateFireVisual();
+    }
 
+    private void EnsureFireMaterial()
+    {
+        if (fireMaterial != null) return;
+        fireMaterial = Resources.Load<Material>("FireParticle");
+        if (fireMaterial == null) Debug.LogError("Fire particle material is missing.");
+    }
+
+    private void UpdateFireVisual()
+    {
+        float progress = 1f - Mathf.Clamp01(timer / Mathf.Max(0.1f, fireDuration));
+        float intensity = Mathf.SmoothStep(0.15f, 1f, Mathf.Clamp01(progress * 3f));
+        if (flameParticles != null) { var emission = flameParticles.emission; emission.rateOverTime = 40f * intensity; }
+        if (smokeParticles != null) { var emission = smokeParticles.emission; emission.rateOverTime = 8f * intensity; }
+        if (fireLight != null) fireLight.intensity = intensity * (1.5f + 0.25f * Mathf.Sin(Time.time * 9f));
+    }
+
+    private IEnumerator FadeFire(GameObject visual)
+    {
+        if (visual == null) yield break;
+        foreach (var particles in visual.GetComponentsInChildren<ParticleSystem>())
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        var light = visual.GetComponentInChildren<Light>();
+        var audio = visual.GetComponent<AudioSource>();
+        float startIntensity = light != null ? light.intensity : 0f;
+        float startVolume = audio != null ? audio.volume : 0f;
+        for (float t = 0f; t < 2f; t += Time.deltaTime)
+        {
+            if (light != null) light.intensity = Mathf.Lerp(startIntensity, 0f, t / 2f);
+            if (audio != null) audio.volume = Mathf.Lerp(startVolume, 0f, t / 2f);
+            yield return null;
+        }
+        if (visual != null) Destroy(visual);
+        fadingFires.Remove(visual);
     }
 
     private void UpdateBuildingDamage()
@@ -197,7 +307,8 @@ public class CityFireEvent : MonoBehaviour
 
     private void FinishFire(bool contained)
     {
-        if (fireVisual != null) Destroy(fireVisual);
+        if (fireVisual != null) { fadingFires.Add(fireVisual); StartCoroutine(FadeFire(fireVisual)); fireVisual = null; }
+        flameParticles = null; smokeParticles = null; fireLight = null;
         bool damagedAny = damagedBuildings.Exists(building => building != null && building.IsDamaged);
         if (!contained && target != null && target.IsActiveResource)
         {
@@ -391,6 +502,8 @@ public class CityFireEvent : MonoBehaviour
         if (Instance == this) Instance = null;
         if (largeSkin != null) Destroy(largeSkin);
         if (fireVisual != null) Destroy(fireVisual);
+        foreach (GameObject visual in fadingFires) if (visual != null) Destroy(visual);
+        fadingFires.Clear();
         if (damageVisual != null) Destroy(damageVisual);
     }
 }

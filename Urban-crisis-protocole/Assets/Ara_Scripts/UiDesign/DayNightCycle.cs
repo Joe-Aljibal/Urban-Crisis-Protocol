@@ -11,15 +11,16 @@ public class DayNightCycle : MonoBehaviour
     private const float SunriseHour = 6f;
     private const float SunAngleOffset = 90f;
     private const float FullRotationInRadians = Mathf.PI * 2f;
-    private const float DefaultDayDuration = 60f;
+    private const float DefaultDayDuration = 180f;
 
     [SerializeField] private float fullDayDuration = DefaultDayDuration;
+    [SerializeField, Range(0.1f, 0.9f)] private float daylightFraction = 0.85f;
     [SerializeField] private float startingHour = 8f;
     [SerializeField] private float sunYaw = -30f;
     [SerializeField] private float dayIntensity = 1.1f;
     [SerializeField] private float nightIntensity = 0.08f;
     [SerializeField] private float dayAmbientIntensity = 1f;
-    [SerializeField] private float nightAmbientIntensity = 0.2f;
+    [SerializeField] private float nightAmbientIntensity = 0.3f;
     [SerializeField] private float debugTimeJump = 1f;
     [SerializeField] private Color dayColor = new Color(1f, 0.96f, 0.84f);
     [SerializeField] private Color nightColor = new Color(0.25f, 0.35f, 0.55f);
@@ -29,6 +30,7 @@ public class DayNightCycle : MonoBehaviour
 
     private Light sun;
     private float currentHour;
+    private float cycleProgress;
     private bool? nightLightsEnabled;
     private bool powerAvailable = true;
     private bool speedToggled;
@@ -77,6 +79,7 @@ public class DayNightCycle : MonoBehaviour
 
         sun = GetComponent<Light>();
         currentHour = Mathf.Repeat(startingHour, HoursPerDay);
+        cycleProgress = HourToProgress(currentHour);
         RenderSettings.sun = sun;
         UpdateLighting();
     }
@@ -107,11 +110,10 @@ public class DayNightCycle : MonoBehaviour
             if (device is Keyboard keyboard && keyboard.spaceKey.isPressed) { spaceHeld = true; break; }
         SpaceHeld = spaceHeld;
         SetFastForward(speedToggled || spaceHeld);
-        float hoursPerSecond = HoursPerDay / fullDayDuration;
-        currentHour = Mathf.Repeat(
-            currentHour + hoursPerSecond * Time.deltaTime,
-            HoursPerDay
-        );
+        float elapsed = Time.deltaTime;
+        cycleProgress = Mathf.Repeat(cycleProgress + elapsed / fullDayDuration, 1f);
+        currentHour = ProgressToHour(cycleProgress);
+        foreach (CityData city in Cities.cities.Values) city.AdvanceSimulation(elapsed);
 
         UpdateLighting();
     }
@@ -133,7 +135,26 @@ public class DayNightCycle : MonoBehaviour
             HoursPerDay
         );
 
+        cycleProgress = HourToProgress(currentHour);
         UpdateLighting();
+    }
+
+    // The displayed clock remains 06:00–18:00 for daylight while its share of
+    // real simulation time can be tuned independently in the inspector.
+    private float HourToProgress(float hour)
+    {
+        float day = Mathf.Clamp(daylightFraction, 0.1f, 0.9f);
+        float sinceSunrise = Mathf.Repeat(hour - SunriseHour, HoursPerDay);
+        return sinceSunrise < 12f ? sinceSunrise / 12f * day
+            : day + (sinceSunrise - 12f) / 12f * (1f - day);
+    }
+
+    private float ProgressToHour(float progress)
+    {
+        float day = Mathf.Clamp(daylightFraction, 0.1f, 0.9f);
+        float hours = progress < day ? progress / day * 12f
+            : 12f + (progress - day) / (1f - day) * 12f;
+        return Mathf.Repeat(SunriseHour + hours, HoursPerDay);
     }
 
     private void UpdateLighting()
@@ -151,6 +172,7 @@ public class DayNightCycle : MonoBehaviour
             daylight = 0f;
         }
 
+        daylight = Mathf.SmoothStep(0f, 1f, daylight);
         sun.intensity = Mathf.Lerp(nightIntensity, dayIntensity, daylight);
         sun.color = Color.Lerp(nightColor, dayColor, daylight);
         RenderSettings.ambientIntensity = Mathf.Lerp(
