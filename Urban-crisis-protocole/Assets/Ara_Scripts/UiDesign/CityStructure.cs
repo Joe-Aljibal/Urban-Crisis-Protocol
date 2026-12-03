@@ -45,6 +45,24 @@ public class CityStructure : MonoBehaviour, IDestructible
     public bool IsRepairing => operation == Operation.Repair;
     public float OperationProgress => operation == Operation.None ? 1f : Mathf.Clamp01(operationElapsed / operationDuration);
     public int Level { get; private set; } = 1;
+    public void WriteSave(CityBuildingSave saved)
+    {
+        saved.health = health; saved.level = Level; saved.destroyed = destroyed;
+        saved.operation = (int)operation; saved.operationElapsed = operationElapsed;
+        saved.operationDuration = operationDuration; saved.repairRate = repairRate;
+        var home = GetComponent<House>(); saved.residents = home != null ? home.SavedResidents : 0f;
+    }
+    public void RestoreSave(CityBuildingSave saved, CityData city)
+    {
+        owner = city; timedConstruction = true; Level = Mathf.Max(1, saved.level);
+        health = Mathf.Clamp(saved.health, 0f, maximumHealth);
+        operation = (Operation)saved.operation; operationElapsed = saved.operationElapsed;
+        operationDuration = saved.operationDuration; repairRate = saved.repairRate;
+        GetComponent<House>()?.RestoreResidents(saved.residents);
+        var building = GetComponent<IBuilding>();
+        if (operation == Operation.Construction && building != null) city.SetBuildingAvailable(building, false);
+        if (saved.destroyed) DestroyObject(); else UpdateAppearance();
+    }
     public bool CanUpgrade => Level == 1 && !IsDestroyed && !IsDamaged && operation == Operation.None &&
         (GetComponent<House>() != null || GetComponent<Business>() != null || GetComponent<HutStation>() != null);
     public bool TryUpgrade(CityData city)
@@ -157,7 +175,7 @@ public class CityStructure : MonoBehaviour, IDestructible
                     if (buildingBehaviours[i] != null && buildingBehaviours[i] != this)
                     {
                         var outage = FindAnyObjectByType<CityPowerOutage>();
-                        if (outage == null || !outage.IsActive || !(buildingBehaviours[i] is IBuilding))
+                        if (outage == null || !outage.IsActive || !(buildingBehaviours[i] is IBuilding) || CityPreparednessFacility.HasBackup(buildingBehaviours[i]))
                             buildingBehaviours[i].enabled = behaviourEnabled[i];
                         else outage.IncludeBuilding(gameObject, behaviourEnabled[i]);
                     }

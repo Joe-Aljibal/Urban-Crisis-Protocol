@@ -57,6 +57,7 @@ public class CityPedestrian : MonoBehaviour
         {
             CityDisasterEvent natural = CityDisasterEvent.Instance;
             float protection = natural != null && natural.TryGetDanger(transform.position, out _) ? natural.ExposureMultiplier : 1f;
+            if (natural != null && natural.IsStorm && natural.TryGetDanger(transform.position, out _) && CityPreparednessFacility.HasShelter(transform.position)) protection *= .2f;
             TakeExposure(8f * Time.deltaTime * protection);
             state = State.Fleeing;
             Vector3 away = transform.position - danger;

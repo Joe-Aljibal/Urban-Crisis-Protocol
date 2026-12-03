@@ -30,6 +30,19 @@ public class ResourceUIManager : MonoBehaviour
 
     public static bool IsPointerOverDashboard { get; private set; }
     public static float PanelBottom { get; private set; } = 220f;
+    public string IntegratedDetails
+    {
+        get
+        {
+            int human = TownResourceStatistics.GetTotal(TownType.Human), ai = TownResourceStatistics.GetTotal(TownType.AI);
+            string clock = dayNightCycle != null ? dayNightCycle.GetCurrentHour().ToString("0.0") + "h" : "Unavailable";
+            return $"TIME {clock}\n\nHUMAN COLLECTION\nWood {TownResourceStatistics.GetWood(TownType.Human)} · Stone {TownResourceStatistics.GetStone(TownType.Human)} · Total {human}\n" +
+                $"Collector: {(resourceCollector != null ? resourceCollector.CurrentAction : "Unavailable")} · Deliveries {(resourceCollector != null ? resourceCollector.DeliveredResources : 0)}\n\n" +
+                $"AI COLLECTION\nWood {TownResourceStatistics.GetWood(TownType.AI)} · Stone {TownResourceStatistics.GetStone(TownType.AI)} · Total {ai}\n" +
+                $"Collector: {(aiResourceCollector != null ? aiResourceCollector.CurrentAction : "Unavailable")} · Deliveries {(aiResourceCollector != null ? aiResourceCollector.DeliveredResources : 0)}";
+        }
+    }
+    public void AdvanceClock() { if (dayNightCycle != null) dayNightCycle.AdvanceTime(); }
 
     private void UpdateWoodText()
     {
@@ -50,6 +63,12 @@ public class ResourceUIManager : MonoBehaviour
 
     private void OnGUI()
     {
+        if (JackCityUI.IsIntegratedHudActive)
+        {
+            IsPointerOverDashboard = false;
+            PanelBottom = 0f;
+            return;
+        }
         if (!showSimpleCounter)
         {
             IsPointerOverDashboard = false;

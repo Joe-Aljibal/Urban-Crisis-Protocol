@@ -63,7 +63,7 @@ public static class CityRealDemoCheck
                 typeof(JackCityUI).GetMethod("ShowBuilding", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(ui, null);
                 var root = (VisualElement)typeof(JackCityUI).GetField("root", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ui);
                 var neighborhood = root.Q<Label>("NeighborhoodNeeds");
-                Check(neighborhood != null && neighborhood.text.Contains("Logements") && neighborhood.style.display == DisplayStyle.Flex,
+                Check(neighborhood != null && neighborhood.text.Contains("Residents") && neighborhood.style.display == DisplayStyle.Flex,
                     "The integrated house panel must show neighborhood needs.");
                 typeof(JackCityUI).GetMethod("CloseBuilding", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(ui, null);
                 Check(neighborhood.style.display == DisplayStyle.None, "Closing a house must hide neighborhood needs.");

@@ -92,7 +92,7 @@ public class TownCameraController : MonoBehaviour
 
     private void HandleRotation()
     {
-        if (IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard || CityFireEvent.IsPointerOverPanel)
+        if (JackCityUI.IsPointerOverHud || IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard || CityFireEvent.IsPointerOverPanel)
             return;
 
         Mouse mouse = Mouse.current;
@@ -114,7 +114,7 @@ public class TownCameraController : MonoBehaviour
         {
             currentView = CameraView.AiTown;
         }
-        else if (keyboard.tabKey.wasPressedThisFrame)
+        else if (keyboard.vKey.wasPressedThisFrame || (!JackCityUI.IsIntegratedHudActive && keyboard.tabKey.wasPressedThisFrame))
         {
             if (currentView == CameraView.HumanTown)
             {
@@ -184,7 +184,7 @@ public class TownCameraController : MonoBehaviour
 
     private void HandleZoom()
     {
-        if (IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard || CityFireEvent.IsPointerOverPanel)
+        if (JackCityUI.IsPointerOverHud || IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard || CityFireEvent.IsPointerOverPanel)
             return;
 
         Mouse mouse = Mouse.current;

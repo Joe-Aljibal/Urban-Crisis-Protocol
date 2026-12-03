@@ -22,6 +22,7 @@ public class BombFallController : MonoBehaviour
     [SerializeField, Min(1f)] private float maximumFallSpeed = 15f;
     private bool isFalling;
     private bool impactSoundStarted;
+    public bool Falling => isFalling;
 
     void Start()
     {

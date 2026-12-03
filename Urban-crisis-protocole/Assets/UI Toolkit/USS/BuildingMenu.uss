@@ -482,3 +482,73 @@ font-size: 15px; margin-bottom: 1px; }
 /* Give the complete currency amount space, including cents. */
 .money-tile { width: 112px; }
 .money-tile .bar-value { width: 100%; font-size: 13px; white-space: nowrap; -unity-text-align: middle-center; }
+
+/* Integrated city HUD */
+.hud-top {
+    position: absolute; left: 0; right: 0; top: 0; height: 88px;
+    padding: 6px 12px; flex-direction: row; align-items: center;
+    background-color: rgb(19, 28, 38); border-bottom-width: 1px; border-bottom-color: rgb(72, 95, 110);
+}
+.hud-top .stats-container { width: auto; height: 76px; flex-grow: 0; }
+.hud-top .bar-tile { width: 72px; height: 70px; margin: 0 2px; padding: 2px; border-radius: 7px; }
+.hud-top .bar-icon { height: 19px; font-size: 15px; margin: 0; }
+.hud-top .bar-label { height: 15px; font-size: 11px; }
+.hud-top .bar-value { height: 18px; font-size: 14px; margin: 1px; }
+.hud-top .speed-button { font-size: 20px; }
+.hud-finance, .hud-resources { color: rgb(220, 231, 237); font-size: 12px; white-space: normal; margin-left: 12px; flex-shrink: 1; }
+.hud-finance { width: 210px; }
+.hud-resources { width: 155px; }
+.bottom-bar { height: 86px; justify-content: center; padding: 4px 8px; background-color: rgb(19, 28, 38); }
+.selectors-container { flex-grow: 0; justify-content: center; }
+.bottom-bar .bar-tile { width: 62px; height: 64px; margin: 0 2px; border-radius: 7px; }
+.bottom-bar .selector-btn { font-size: 27px; }
+.above-bar { left: 0; right: 0; bottom: 100%; height: 0; }
+.buildings-scroll { position: absolute; bottom: 0; width: 90%; max-width: 900px; height: 108px; padding: 6px; background-color: rgb(19, 28, 38); }
+.building-info { position: absolute; bottom: 112px; width: 600px; max-width: 90%; }
+.hud-left, .hud-placement, .citizen-panel, .emergency-panel { background-color: rgb(24, 36, 49); border-color: rgb(72, 95, 110); border-width: 1px; border-radius: 8px; padding: 10px; }
+.hud-left { position: absolute; left: 12px; top: 100px; width: 242px; max-height: 65%; }
+.hud-heading { color: rgb(117, 189, 205); font-size: 12px; -unity-font-style: bold; margin-top: 4px; margin-bottom: 5px; }
+.hud-copy { color: rgb(233, 238, 240); font-size: 13px; white-space: normal; margin-bottom: 6px; }
+.hud-action { color: rgb(235, 242, 245); font-size: 12px; background-color: rgb(42, 59, 74); border-color: rgb(81, 110, 123); border-width: 1px; border-radius: 5px; min-height: 29px; white-space: normal; }
+.hud-action:hover { background-color: rgb(61, 87, 101); }
+.hud-action:active { background-color: rgb(30, 47, 60); }
+.hud-action:disabled { color: rgb(125, 137, 145); background-color: rgb(34, 43, 50); }
+.hud-action.overlay-active { background-color: rgb(34, 111, 124); border-color: rgb(104, 206, 216); }
+.overlay-buttons { flex-direction: row; flex-wrap: wrap; }
+.overlay-button { width: 31%; margin: 2px; }
+.hud-placement { position: absolute; top: 96px; left: 36%; width: 28%; min-width: 240px; display: none; }
+.popup { right: 12px; top: 100px; width: 300px; height: auto; max-height: 68%; padding: 10px; background-color: rgb(24, 36, 49); }
+.popup-tile { height: 68px; margin-bottom: 5px; padding: 4px; }
+.popup-icon { font-size: 17px; margin-bottom: 0; }
+.popup-title { font-size: 16px; margin-bottom: 6px; }
+.building-status { font-size: 12px; }
+.citizen-panel { position: absolute; right: 12px; top: 100px; width: 300px; color: rgb(233, 238, 240); white-space: normal; display: none; }
+.emergency-panel { position: absolute; right: 12px; top: 100px; bottom: 98px; width: 330px; display: none; }
+.emergency-scroll { flex-grow: 1; }
+.emergency-card { background-color: rgb(34, 48, 61); border-color: rgb(81, 110, 123); border-width: 1px; border-radius: 5px; padding: 7px; margin-bottom: 6px; }
+.emergency-card-title { color: rgb(255, 181, 108); font-size: 13px; -unity-font-style: bold; }
+.hud-neighborhood { color: rgb(213, 227, 235); font-size: 12px; white-space: normal; margin-top: 4px; }
+.hud-tooltip { position: absolute; color: white; background-color: rgb(24, 36, 49); border-color: rgb(81, 110, 123); border-width: 1px; border-radius: 5px; padding: 5px 8px; white-space: normal; }
+.hud-progress-track { height: 8px; background-color: rgb(49, 62, 70); }
+.hud-progress-fill { height: 8px; background-color: rgb(63, 188, 135); }
+.hud-close { position: absolute; right: 3px; top: 3px; width: 30px; height: 28px; font-size: 16px; }
+.hud-negative { color: rgb(255, 145, 118); }
+.hud-alert { background-color: rgb(137, 61, 42); border-color: rgb(238, 150, 100); }
+.hud-build-card { width: 96px; height: 80px; font-size: 14px; color: white; -unity-text-align: middle-center; white-space: normal; }
+.popup { height: 490px; }
+.building-details-scroll { flex-grow: 1; }
+.compact-hud .hud-top .bar-tile { width: 55px; margin: 0 1px; }
+.compact-hud .hud-top .bar-label { font-size: 10px; }
+.compact-hud .hud-top .bar-value { font-size: 12px; }
+.compact-hud .hud-finance { width: 160px; margin-left: 4px; font-size: 10px; }
+.compact-hud .hud-resources { width: 125px; margin-left: 4px; font-size: 10px; }
+.compact-hud .bottom-bar .bar-tile { width: 49px; margin: 0 1px; }
+.compact-hud .bottom-bar .selector-btn { font-size: 21px; }
+.compact-hud .hud-left { width: 195px; }
+.compact-hud .hud-copy { font-size: 11px; }
+.compact-hud .popup, .compact-hud .emergency-panel, .compact-hud .citizen-panel { width: 265px; }
+.facility-panel { position: absolute; right: 12px; top: 100px; width: 300px; padding: 10px; background-color: rgb(24, 36, 49); display: none; }
+.compact-hud .facility-panel { width: 265px; }
+.compact-hud .hud-copy { font-size: 12px; }
+.compact-hud .hud-top .bar-label { font-size: 11px; }
+.hud-action:focus, .selector-btn:focus { border-color: rgb(255, 221, 111); border-width: 2px; }

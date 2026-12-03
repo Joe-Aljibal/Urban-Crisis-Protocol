@@ -38,12 +38,37 @@ public class BanditRaidEvent : MonoBehaviour
 
     private bool raidRunning;
     private int remainingBandits;
+    private int spawnedBandits;
+    private float spawnTimer;
     private float totalStolen;
-    private string message = "Prêt pour le raid.";
+    private string message = "Ready for a raid.";
     [SerializeField] private bool showStandalonePanel = true;
     public bool IsRunning => raidRunning;
     public int BanditCount => Mathf.Max(0, banditCount);
     public string Status => message;
+    public MoneyBuilding[] Targets => moneyBuildings;
+    public void Capture(CityRaidSave saved)
+    {
+        saved.active = raidRunning; saved.spawned = spawnedBandits; saved.remaining = remainingBandits; saved.banditCount = banditCount;
+        saved.spawnTimer = spawnTimer; saved.totalStolen = totalStolen; saved.status = message;
+        if (!raidRunning) return;
+        foreach (var bandit in GetComponentsInChildren<Bandit>())
+        {
+            var state = bandit.Capture(); if (state != null) saved.bandits.Add(state);
+        }
+    }
+    public void Restore(CityRaidSave saved, MoneyBuilding[] targets)
+    {
+        moneyBuildings = targets; raidRunning = saved.active; spawnedBandits = saved.spawned;
+        remainingBandits = saved.remaining; spawnTimer = saved.spawnTimer; totalStolen = saved.totalStolen; message = saved.status ?? "";
+        if (!raidRunning) return;
+        foreach (var state in saved.bandits)
+        {
+            var bandit = Instantiate(banditPrefab, state.position, state.rotation, transform);
+            bandit.Restore(this, moneyBuildings[state.targetIndex], state);
+        }
+        if (spawnedBandits < banditCount) StartCoroutine(SpawnBandits());
+    }
 
     public void Configure(Bandit prefab, Transform entrance, MoneyBuilding[] targets)
     {
@@ -84,19 +109,22 @@ public class BanditRaidEvent : MonoBehaviour
 
         raidRunning = true;
         remainingBandits = banditCount;
+        spawnedBandits = 0; spawnTimer = 0f;
         totalStolen = 0;
 
-        message = "Les bandits arrivent !";
+        message = "Bandits are approaching!";
 
         StartCoroutine(SpawnBandits());
     }
 
     private IEnumerator SpawnBandits()
     {
-        for (int i = 0; i < banditCount; i++)
+        while (spawnedBandits < banditCount)
         {
+            while (spawnTimer > 0f) { spawnTimer -= Time.deltaTime; yield return null; }
             // Répartit les bandits entre les bâtiments configurés.
-            MoneyBuilding target = moneyBuildings[i % moneyBuildings.Length];
+            int targetIndex = spawnedBandits % moneyBuildings.Length;
+            MoneyBuilding target = moneyBuildings[targetIndex];
 
             Vector3 entrance = target.spawnPoint != null ? target.spawnPoint.position : spawnPoint.position;
             Bandit bandit = Instantiate(
@@ -106,9 +134,10 @@ public class BanditRaidEvent : MonoBehaviour
                 transform
             );
 
-            bandit.BeginRaid(this, target, entrance);
+            bandit.BeginRaid(this, target, entrance, targetIndex);
+            spawnedBandits++; spawnTimer = spawnInterval;
 
-            yield return new WaitForSeconds(spawnInterval);
+            yield return null;
         }
     }
 
@@ -123,7 +152,7 @@ public class BanditRaidEvent : MonoBehaviour
         PlayerInfo.Instance.AddMoney(-stolenMoney);
         totalStolen += stolenMoney;
 
-        message = target.building.name + " : " + stolenMoney + " $ volés.";
+        message = target.building.name + " : " + stolenMoney + " dollars stolen.";
 
         return stolenMoney;
     }
@@ -135,7 +164,7 @@ public class BanditRaidEvent : MonoBehaviour
         if (remainingBandits == 0)
         {
             raidRunning = false;
-            message = "Le raid est terminé.";
+            message = "The raid is over.";
         }
     }
 
@@ -146,7 +175,7 @@ public class BanditRaidEvent : MonoBehaviour
 
         GUILayout.Label("RAID DES BANDITS");
         GUILayout.Label("Argent : " + PlayerInfo.Instance.GetMoney + " $");
-        GUILayout.Label("Argent volé : " + totalStolen + " $");
+        GUILayout.Label("Money stolen: " + totalStolen + " $");
         GUILayout.Label("Bandits restants : " + remainingBandits);
         GUILayout.Label(message);
 

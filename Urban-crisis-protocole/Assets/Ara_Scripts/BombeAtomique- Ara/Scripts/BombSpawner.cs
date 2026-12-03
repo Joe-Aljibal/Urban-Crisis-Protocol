@@ -11,6 +11,14 @@ public class BombSpawner : MonoBehaviour
     [SerializeField]
     private Transform spawnPoint;
     private GameObject currentBomb;
+    public bool RestoreFalling(CityBombSave saved)
+    {
+        if (currentBomb != null || bombPrefab == null || !saved.active) return false;
+        currentBomb = Instantiate(bombPrefab, saved.position, saved.rotation);
+        var body = currentBomb.GetComponent<Rigidbody>();
+        if (body != null) body.linearVelocity = saved.velocity;
+        return true;
+    }
     [SerializeField] private bool spawnOnStart = true;
 
     public void Configure(GameObject prefab, Transform point)

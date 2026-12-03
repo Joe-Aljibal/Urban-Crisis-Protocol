@@ -18,7 +18,7 @@ public class CityConstruction : MonoBehaviour
     private static Rect Panel => new Rect(20f, Mathf.Min(ResourceUIManager.PanelBottom + 8f, Screen.height - 120f), Mathf.Min(320f, Screen.width - 40f), Mathf.Max(110f, Mathf.Min(200f, Screen.height - ResourceUIManager.PanelBottom - 28f)));
     public static bool IsMenuOpen => instance != null && instance.menuOpen;
     private static Rect Tab => new Rect(20f, Mathf.Min(ResourceUIManager.PanelBottom + 8f, Screen.height - 95f), 205f, 40f);
-    public static bool IsPointerOverPanel => instance != null && !CityFireEvent.IsMenuOpen && Mouse.current != null &&
+    public static bool IsPointerOverPanel => !JackCityUI.IsIntegratedHudActive && instance != null && !CityFireEvent.IsMenuOpen && Mouse.current != null &&
         (instance.menuOpen ? Panel : Tab).Contains(new Vector2(Mouse.current.position.ReadValue().x, Screen.height - Mouse.current.position.ReadValue().y));
 
     public BuildingCard[] Cards => cards;
@@ -46,6 +46,12 @@ public class CityConstruction : MonoBehaviour
     {
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null || manager == null) return;
+        if (JackCityUI.IsIntegratedHudActive)
+        {
+            if (keyboard.eKey.wasPressedThisFrame) JackCityUI.ToggleConstructionHotkey();
+            if (keyboard.rKey.wasPressedThisFrame && manager.HasSelection) manager.RotatePreview();
+            return;
+        }
         if (keyboard.eKey.wasPressedThisFrame) ToggleMenu();
         if (!menuOpen) return;
         if (keyboard.qKey.wasPressedThisFrame) SelectNextBuilding();

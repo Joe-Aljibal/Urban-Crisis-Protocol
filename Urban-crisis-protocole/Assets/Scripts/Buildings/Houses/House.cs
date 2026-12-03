@@ -26,6 +26,8 @@ public class House : MonoBehaviour, IBuilding, ISellable, IBuildingUiData
     private float residents;
     public int Capacity => Mathf.Max(0, houseSO.GetPopulation() * (GetComponent<CityStructure>()?.Level ?? 1));
     public int Residents => Mathf.Clamp(Mathf.FloorToInt(residents + 0.0001f), 0, Capacity);
+    public float SavedResidents => residents;
+    public void RestoreResidents(float value) { residents = Mathf.Clamp(value, 0f, Capacity); }
     public void AdvanceResidents(float seconds, float demandFactor, bool intact)
     {
         float condition = 1f;

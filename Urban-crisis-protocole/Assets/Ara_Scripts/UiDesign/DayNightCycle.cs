@@ -50,6 +50,12 @@ public class DayNightCycle : MonoBehaviour
     {
         return currentHour;
     }
+    public void RestoreHour(float hour)
+    {
+        currentHour = Mathf.Repeat(hour, HoursPerDay);
+        cycleProgress = HourToProgress(currentHour);
+        UpdateLighting();
+    }
 
     public bool IsNight => lightsOnHour > lightsOffHour
         ? currentHour >= lightsOnHour || currentHour < lightsOffHour

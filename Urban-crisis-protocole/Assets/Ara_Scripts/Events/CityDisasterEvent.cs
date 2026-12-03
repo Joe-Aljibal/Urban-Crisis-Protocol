@@ -38,6 +38,38 @@ public class CityDisasterEvent : MonoBehaviour
     public float RepairCost => repairCost;
     public string Status { get; private set; } = "No natural disaster.";
     public Vector3 Location => location;
+    public string IncidentName => disaster.ToString();
+    public bool IsStorm => (phase == Phase.Warning || phase == Phase.Active) && (disaster == Disaster.Tornado || disaster == Disaster.Thunderstorm);
+    public string Severity => phase == Phase.Warning ? "Warning" : phase == Phase.Active ? "High" : "Recovery";
+    public float Progress => phase == Phase.Warning ? 1f - Mathf.Clamp01(timer / Mathf.Max(.1f, warningTime)) : phase == Phase.Active ? 1f - Mathf.Clamp01(timer / Mathf.Max(.1f, activeTime)) : 1f;
+    public int AffectedCount => damaged.Count;
+    public CityDisasterSave Capture(System.Func<CityStructure, int> indexOf)
+    {
+        var saved = new CityDisasterSave { phase = (int)phase, type = (int)disaster, timer = timer, damageTimer = damageTimer,
+            mitigated = mitigated, location = location, direction = direction, tornadoStart = tornadoStart, tornadoEnd = tornadoEnd,
+            lightningCount = LightningStrikeCount, status = Status };
+        foreach (var building in damaged) { int index = indexOf(building); if (index >= 0) saved.damaged.Add(index); }
+        return saved;
+    }
+    public void Restore(CityDisasterSave saved, IList<CityStructure> structures)
+    {
+        disaster = (Disaster)saved.type; direction = saved.direction;
+        location = disaster == Disaster.Tornado && saved.phase == (int)Phase.Active ? saved.tornadoStart + direction * 25f : saved.location;
+        mitigated = saved.mitigated;
+        phase = (Phase)saved.phase;
+        if (phase == Phase.Active)
+        {
+            BeginDisaster(true);
+            location = saved.location; tornadoStart = saved.tornadoStart; tornadoEnd = saved.tornadoEnd;
+            if (effect != null) effect.transform.position = location;
+        }
+        damaged.Clear();
+        foreach (int index in saved.damaged) if (index >= 0 && index < structures.Count && structures[index] != null) damaged.Add(structures[index]);
+        phase = (Phase)saved.phase; timer = saved.timer; damageTimer = saved.damageTimer; LightningStrikeCount = saved.lightningCount;
+        Status = saved.status ?? "";
+        if (phase == Phase.Warning || phase == Phase.Active) CityEmergencyLog.Begin("disaster", disaster.ToString(), location, dangerRadius);
+        if (phase == Phase.Active && disaster == Disaster.Thunderstorm && LightningStrikeCount < 3) StartCoroutine(LightningStrikes(LightningStrikeCount));
+    }
 
     private void Awake()
     {
@@ -117,6 +149,7 @@ public class CityDisasterEvent : MonoBehaviour
         phase = Phase.Warning;
         timer = warningTime;
         Status = disaster + " warning. Prepare the affected area.";
+        CityEmergencyLog.Begin("disaster", disaster.ToString(), location, dangerRadius);
         return true;
     }
 
@@ -124,12 +157,13 @@ public class CityDisasterEvent : MonoBehaviour
     {
         if (!CanRespond || PlayerInfo.Instance.getMoney < 100f) return false;
         PlayerInfo.Instance.addMoney(-100f);
+        CityEmergencyLog.Spent("disaster", 100f);
         mitigated = true;
         Status = disaster + ": emergency preparations reduce damage and exposure.";
         return true;
     }
 
-    private void BeginDisaster()
+    private void BeginDisaster(bool restoring = false)
     {
         phase = Phase.Active;
         timer = activeTime;
@@ -137,10 +171,10 @@ public class CityDisasterEvent : MonoBehaviour
         Status = disaster + " active: evacuate the affected area.";
         if (disaster == Disaster.Thunderstorm)
         {
-            GetComponent<CityPowerOutage>()?.TriggerOutage();
-            LightningStrikeCount = 0;
+            if (!restoring) GetComponent<CityPowerOutage>()?.TriggerOutage();
+            if (!restoring) LightningStrikeCount = 0;
             Status = "Thunderstorm: three lightning strikes. Seek shelter!";
-            StartCoroutine(LightningStrikes());
+            if (!restoring) StartCoroutine(LightningStrikes());
         }
         if (disaster == Disaster.Tornado)
         {
@@ -184,6 +218,7 @@ public class CityDisasterEvent : MonoBehaviour
             else
                 building.Damage((disaster == Disaster.Earthquake ? 8f : 2f) * elapsed * ExposureMultiplier);
             if (!damaged.Contains(building)) damaged.Add(building);
+            CityEmergencyLog.Damaged("disaster", building);
         }
     }
 
@@ -199,8 +234,10 @@ public class CityDisasterEvent : MonoBehaviour
             offset.y = 0f;
             float t = lengthSquared > 0f ? Mathf.Clamp01(Vector3.Dot(offset, segment) / lengthSquared) : 0f;
             if ((offset - segment * t).sqrMagnitude > 25f) continue;
-            building.DestroyObject();
+            if (mitigated && damaged.Contains(building)) continue;
+            if (mitigated) building.Damage(25f); else building.DestroyObject();
             if (!damaged.Contains(building)) damaged.Add(building);
+            CityEmergencyLog.Damaged("disaster", building);
         }
     }
 
@@ -214,9 +251,10 @@ public class CityDisasterEvent : MonoBehaviour
         }
     }
 
-    private IEnumerator LightningStrikes()
+    private IEnumerator LightningStrikes(int start = 0)
     {
-        for (int i = 0; i < 3; i++)
+        if (start > 0) yield return new WaitForSeconds(2f);
+        for (int i = start; i < 3; i++)
         {
             if (phase != Phase.Active || disaster != Disaster.Thunderstorm) yield break;
             LightningStrikeCount++;
@@ -224,8 +262,9 @@ public class CityDisasterEvent : MonoBehaviour
             if (target != null)
             {
                 ShowLightning(target.transform.position);
-                target.DestroyObject();
+                if (mitigated) target.Damage(25f); else target.DestroyObject();
                 if (!damaged.Contains(target)) damaged.Add(target);
+                CityEmergencyLog.Damaged("disaster", target);
             }
             yield return new WaitForSeconds(2f);
         }
@@ -262,6 +301,7 @@ public class CityDisasterEvent : MonoBehaviour
 
     private void FinishDisaster()
     {
+        CityEmergencyLog.End("disaster", mitigated);
         if (effect != null) Destroy(effect);
         if (damaged.Count == 0)
         {
@@ -310,6 +350,7 @@ public class CityDisasterEvent : MonoBehaviour
 
     private void OnDestroy()
     {
+        CityEmergencyLog.Cancel("disaster");
         if (Instance == this) Instance = null;
         if (effect != null) Destroy(effect);
     }

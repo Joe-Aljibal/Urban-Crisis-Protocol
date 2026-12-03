@@ -73,7 +73,7 @@ public static class CityLifeIntegrationCheck
                 Check(Array.Exists(UnityEngine.Object.FindObjectsByType<DemoResident>(FindObjectsSortMode.None), r => r.BusinessJob == business), "An allocated business job must be represented by a resident.");
                 Check(resident.GetComponentInChildren<TextMesh>(true) != null, "Residents must have a visible status indicator.");
                 Check(hut.GetComponent<CityBuildingActivity>() != null, "Operating buildings must have state-driven activity visuals.");
-                Check(tree.IsActiveResource && city.GetWood <= woodBefore + 2, "Sawmill production must not credit stock before delivery.");
+                Check(tree.IsActiveResource && city.GetWood <= woodBefore, "Sawmill production must not credit stock before delivery.");
                 pausedPosition = resident.transform.position; Time.timeScale = 0f; since = EditorApplication.timeSinceStartup; step = 3; return;
             }
             if (step == 3 && EditorApplication.timeSinceStartup - since > 1)
@@ -84,7 +84,7 @@ public static class CityLifeIntegrationCheck
             if (step == 4)
             {
                 if (EditorApplication.timeSinceStartup - since > 30) throw new Exception("Visible worker did not complete a delivery.");
-                if (tree.IsActiveResource || city.GetWood <= woodBefore + 2) return;
+                if (tree.IsActiveResource || city.GetWood <= woodBefore) return;
                 var activity = hut.GetComponent<CityBuildingActivity>();
                 var activityRoot = GameObject.Find("Activités : Test sawmill");
                 Check(activityRoot != null && activityRoot.transform.Find("Bois stocké") != null && activityRoot.transform.Find("Scie") != null,
@@ -128,7 +128,7 @@ public static class CityLifeIntegrationCheck
             if (step == 5)
             {
                 if (EditorApplication.timeSinceStartup - since > 30) throw new Exception("Fire response did not contain the incident.");
-                if (resident != null && resident.Activity == "Évacuation") evacuationSeen = true;
+                if (resident != null && resident.Activity == "Evacuating") evacuationSeen = true;
                 if (!CityLifeDemo.Instance.FireContained) return;
                 Check(evacuationSeen, "A resident in the danger area must evacuate.");
                 var damaged = (System.Collections.Generic.List<CityStructure>)typeof(CityFireEvent).GetField("damagedBuildings", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(fire);

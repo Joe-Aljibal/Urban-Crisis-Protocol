@@ -45,7 +45,7 @@ public class BuildingManager : MonoBehaviour
         if (Mouse.current.rightButton.isPressed)
         {
             ResetDefaultBuilding();
-            Status = "Placement annulé.";
+            Status = "Placement canceled.";
             return;
         }
         MoveGridAround(FindMousePositionOnGrid());
@@ -118,7 +118,8 @@ public class BuildingManager : MonoBehaviour
     public bool canBuild = true;
     void InteractWithPreviewBuilding(Vector3 position)
     {
-        if (!CityConstruction.IsMenuOpen && Keyboard.current != null && Keyboard.current.sKey.wasPressedThisFrame)
+        if (!JackCityUI.IsIntegratedHudActive && !CityConstruction.IsMenuOpen && Keyboard.current != null &&
+            Keyboard.current.sKey.wasPressedThisFrame && !Keyboard.current.leftCtrlKey.isPressed && !Keyboard.current.rightCtrlKey.isPressed)
             RotatePreview();
         Quaternion rotation = currentSelectedBuildingClone.transform.rotation;
         bool rotated = Mathf.RoundToInt(rotation.eulerAngles.y / 90f) % 2 != 0;
@@ -126,7 +127,7 @@ public class BuildingManager : MonoBehaviour
         currentSelectedSlot.transform.position = exactPosition;
         currentSelectedBuildingClone.transform.position = exactPosition;
         ChangeBuildingColor(materials[valid ? 0 : 1]);
-        Status = valid ? "Emplacement valide — clique pour construire." : reason;
+        Status = valid ? "Valid site: click to build." : reason;
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !FindUiButtonUnderMouse())
             TryPlace(currentBuidlingCard, position, rotation);
     }
@@ -155,20 +156,20 @@ public class BuildingManager : MonoBehaviour
     private bool ValidatePlacement(BuildingCard card, Vector3 gridPosition, Quaternion rotation, CityData owner, Grid grid,
         out Vector3[] occupied, out Vector3 position, out string reason)
     {
-        occupied = null; position = gridPosition; reason = "Construction invalide.";
+        occupied = null; position = gridPosition; reason = "Invalid construction.";
         if (card == null || card.completPrefab == null || card.placementRule == null || owner == null || grid == null) return false;
         var building = card.completPrefab.GetComponent<IBuilding>();
         if (building == null) return false;
         int cost = building.GetPrice();
         if (cost < 0 || owner.GetMoney < cost)
-        { reason = "Fonds insuffisants : besoin de $" + cost + " (disponible : $" + owner.FormattedMoney + ")."; return false; }
+        { reason = "Not enough funds: need $" + cost + " (available: $" + owner.FormattedMoney + ")."; return false; }
         bool rotated = Mathf.RoundToInt(rotation.eulerAngles.y / 90f) % 2 != 0;
         var allOccupied = new List<Vector3>();
         foreach (CityData city in Cities.cities.Values) allOccupied.AddRange(city.GetAllPositionStored());
         if (!Cities.cities.ContainsValue(owner)) allOccupied.AddRange(owner.GetAllPositionStored());
         occupied = card.GetOccupiedCells(gridPosition, allOccupied, grid, rotated);
         position = card.GetPlacementPosition(gridPosition, rotated, grid);
-        if (occupied == null) { reason = "Emplacement occupé ou hors carte."; return false; }
+        if (occupied == null) { reason = "Site occupied or outside the map."; return false; }
         var surface = grid.GetComponent<CityBuildSurface>();
         if (surface != null)
         {
@@ -183,13 +184,14 @@ public class BuildingManager : MonoBehaviour
         if (!ValidatePlacement(card, gridPosition, rotation, owner, grid, out Vector3[] occupied, out Vector3 position, out string reason))
         { Status = reason; return false; }
         int cost = card.completPrefab.GetComponent<IBuilding>().GetPrice();
-        if (!owner.TrySpend(cost)) { Status = "Fonds insuffisants."; return false; }
+        if (!owner.TrySpend(cost)) { Status = "Not enough funds."; return false; }
         GameObject placed = Instantiate(card.completPrefab, position, rotation);
         placed.GetComponent<IBuilding>()?.SetCityData(owner);
         CityStructure condition = placed.GetComponent<CityStructure>();
         if (condition == null) condition = placed.AddComponent<CityStructure>();
         condition.Configure("Construction", Color.white);
         condition.BeginConstruction(owner, constructionDuration);
+        placed.AddComponent<CitySaveIdentity>().Configure(card, "building", owner, occupied);
         FindAnyObjectByType<CityPowerOutage>()?.IncludeBuilding(placed);
         if (placed.GetComponentInChildren<Collider>() == null)
         {
@@ -244,7 +246,7 @@ public class BuildingManager : MonoBehaviour
 
     bool FindUiButtonUnderMouse()
     {
-        if (CityFireEvent.IsPointerOverPanel || IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard || CityConstruction.IsPointerOverPanel) return true;
+        if (JackCityUI.IsPointerOverHud || CityFireEvent.IsPointerOverPanel || IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard || CityConstruction.IsPointerOverPanel) return true;
         if (EventSystem.current == null) return false;
         PointerEventData data = new PointerEventData(EventSystem.current);
         data.position = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
@@ -300,8 +302,8 @@ public class BuildingManager : MonoBehaviour
         var building = selectBuildingCard != null && selectBuildingCard.completPrefab != null
             ? selectBuildingCard.completPrefab.GetComponent<IBuilding>() : null;
         Status = building != null
-            ? "Prix : $" + building.GetPrice() + " | Fonds : $" + cityData.FormattedMoney + " — clique sur le terrain."
-            : "Choisis un emplacement sur le terrain.";
+            ? "Price: $" + building.GetPrice() + " | Funds: $" + cityData.FormattedMoney + ". Click the ground."
+            : "Choose a location on the ground.";
         currentBuidlingCard = selectBuildingCard;
         if (currentBuidlingCard != null) CreateBuilding();
     }

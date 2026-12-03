@@ -55,7 +55,7 @@ public class CityBuildSurface : MonoBehaviour
 
     public bool Validate(Vector3[] cells, float cellSize, out float height, out string reason)
     {
-        height = 0f; reason = "Terrain non constructible.";
+        height = 0f; reason = "This terrain cannot be built on.";
         if (ground == null || cells == null || cells.Length == 0) return false;
         float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
         float minHeight = float.MaxValue, maxHeight = float.MinValue;
@@ -79,7 +79,7 @@ public class CityBuildSurface : MonoBehaviour
         foreach (Collider obstacle in Physics.OverlapBox(footprint.center, footprint.extents, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
         {
             if (obstacle == ground || obstacle.GetComponentInParent<CityBuildSurface>() != null) continue;
-            reason = "Obstacle ou bâtiment existant."; return false;
+            reason = "Obstacle or existing building."; return false;
         }
         if (scenery == null) RefreshScenery();
         foreach (Renderer item in scenery)
@@ -89,7 +89,7 @@ public class CityBuildSurface : MonoBehaviour
             if (!(NamedObstacle(item.transform) || (resource != null && resource.IsActiveResource) || item.GetComponentInParent<CityStructure>() != null)) continue;
             Bounds bounds = item.bounds;
             if (bounds.max.x > minX && bounds.min.x < maxX && bounds.max.z > minZ && bounds.min.z < maxZ && bounds.max.y > height - .1f)
-            { reason = "Obstacle, montagne ou surface non constructible."; return false; }
+            { reason = "Obstacle, mountain, or unsuitable terrain."; return false; }
         }
         reason = null; return true;
     }

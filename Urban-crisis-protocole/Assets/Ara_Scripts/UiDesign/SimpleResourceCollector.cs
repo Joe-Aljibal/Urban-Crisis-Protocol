@@ -26,8 +26,9 @@ public class SimpleResourceCollector : MonoBehaviour
     private GameObject carriedVisual;
     private bool demoSuppressed;
 
-    public string CurrentAction { get; private set; } = "Recherche d'une ressource";
+    public string CurrentAction { get; private set; } = "Searching for a resource";
     public int DeliveredResources { get; private set; }
+    public CityDeliverySave PendingDelivery => isReturningHome ? new CityDeliverySave { owner = town == TownType.Human ? "PLAYER" : "AI", type = carriedResourceType, amount = resourceAmount, rewardExtraction = false } : null;
 
     private void Start()
     {
@@ -50,7 +51,7 @@ public class SimpleResourceCollector : MonoBehaviour
             foreach (Renderer part in GetComponentsInChildren<Renderer>(true)) part.enabled = !suppress;
             foreach (Collider part in GetComponentsInChildren<Collider>(true)) part.enabled = !suppress;
             if (suppress && targetResource != null && targetResource.IsActiveResource) targetResource.IsAvailable = true;
-            if (suppress) { targetResource = null; isExploiting = false; CurrentAction = "Construisez une station et logez ses travailleurs."; }
+            if (suppress) { targetResource = null; isExploiting = false; CurrentAction = "Build a station and house its workers."; }
         }
         if (suppress) return;
         bool unsafeArea = CityHazards.TryGetDanger(transform.position, out Vector3 dangerCenter);
@@ -64,7 +65,7 @@ public class SimpleResourceCollector : MonoBehaviour
             away.y = 0f;
             if (away.sqrMagnitude < 0.01f) away = Vector3.forward;
             transform.position += away.normalized * moveSpeed * Time.deltaTime;
-            CurrentAction = "Évacuation : incendie";
+            CurrentAction = "Evacuating: fire";
             return;
         }
 
@@ -109,12 +110,12 @@ public class SimpleResourceCollector : MonoBehaviour
         {
             targetResource.IsAvailable = false;
             nextResourceType = GetOtherResourceType(targetResource.ResourceType);
-            CurrentAction = "Déplacement vers " + GetResourceName(targetResource.ResourceType);
+            CurrentAction = "Going to " + GetResourceName(targetResource.ResourceType);
         }
         else
         {
             exploitedThisRound.Clear();
-            CurrentAction = "Recherche d'une ressource";
+            CurrentAction = "Searching for a resource";
         }
     }
 
@@ -167,7 +168,7 @@ public class SimpleResourceCollector : MonoBehaviour
         {
             isExploiting = true;
             exploitationTimer = exploitationTime;
-            CurrentAction = "Exploitation du " + GetResourceName(targetResource.ResourceType);
+            CurrentAction = "Harvesting " + GetResourceName(targetResource.ResourceType);
         }
     }
 
@@ -196,7 +197,7 @@ public class SimpleResourceCollector : MonoBehaviour
         targetResource = null;
         isExploiting = false;
         isReturningHome = true;
-        CurrentAction = "Retour avec du " + GetResourceName(carriedResourceType);
+        CurrentAction = "Returning with " + GetResourceName(carriedResourceType);
     }
 
     private void ReturnHome()
@@ -210,7 +211,7 @@ public class SimpleResourceCollector : MonoBehaviour
         DeliveredResources += resourceAmount;
         isReturningHome = false;
         searchTimer = DelayAfterDelivery;
-        CurrentAction = "Ressource déposée";
+        CurrentAction = "Resource delivered";
     }
 
     private ResourceType GetOtherResourceType(ResourceType resourceType)
@@ -224,9 +225,9 @@ public class SimpleResourceCollector : MonoBehaviour
     private string GetResourceName(ResourceType resourceType)
     {
         if (resourceType == ResourceType.Wood)
-            return "bois";
+            return "wood";
 
-        return "pierre";
+        return "stone";
     }
 
     private bool MoveTo(Vector3 destination)

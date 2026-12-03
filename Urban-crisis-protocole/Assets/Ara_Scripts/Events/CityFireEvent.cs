@@ -17,6 +17,7 @@ public class CityFireEvent : MonoBehaviour
     {
         get
         {
+            if (JackCityUI.IsIntegratedHudActive) return IsMenuOpen && JackCityUI.IsPointerOverHud;
             if (Instance == null || CityConstruction.IsMenuOpen || Mouse.current == null || (!Instance.panelOpen && FindAnyObjectByType<JackCityUI>() != null)) return false;
             Vector2 mouse = Mouse.current.position.ReadValue();
             return (Instance.panelOpen ? PanelRect : TabRect)
@@ -27,6 +28,48 @@ public class CityFireEvent : MonoBehaviour
     private enum Stage { Waiting, Warning, Active, Recovery }
     public bool HasAlert => stage != Stage.Waiting;
     public string Status => message;
+    public Vector3 Location => location;
+    public bool NeedsRepair => stage == Stage.Recovery;
+    public bool CanRespond => (stage == Stage.Warning || stage == Stage.Active) && !responseEnRoute;
+    public string Severity => stage == Stage.Warning ? "Warning" : stage == Stage.Active ? "High" : "Recovery";
+    public float Progress => stage == Stage.Warning ? 1f - Mathf.Clamp01(timer / Mathf.Max(.1f, warningDuration)) : stage == Stage.Active ? 1f - Mathf.Clamp01(timer / Mathf.Max(.1f, fireDuration)) : 1f;
+    public int AffectedCount => Mathf.Max(affectedBuilding != null ? 1 : 0, damagedBuildings.Count);
+    public float ResponseCost => responseCost;
+    public float RepairCost => repairCost;
+    public bool ResponseInTransit => responseEnRoute;
+    public bool CanSnapshot => true;
+    public CityFireSave Capture(System.Func<CityStructure, int> indexOf)
+    {
+        var saved = new CityFireSave { stage = (int)stage, timer = timer, damageTimer = damageTimer, spread = hasSpread,
+            location = location, affected = indexOf(affectedBuilding), hasResource = target != null, message = message,
+            responseEnRoute = responseEnRoute && (stage == Stage.Warning || stage == Stage.Active), responseStation = indexOf(responseStation),
+            responsePosition = responseUnit != null ? responseUnit.transform.position : Vector3.zero };
+        if (target != null) { saved.resourcePosition = target.transform.position; saved.resourceType = target.ResourceType; }
+        foreach (var building in damagedBuildings) { int index = indexOf(building); if (index >= 0) saved.damaged.Add(index); }
+        return saved;
+    }
+    public void Restore(CityFireSave saved, IList<CityStructure> structures, StaticResource resource)
+    {
+        affectedBuilding = saved.affected >= 0 && saved.affected < structures.Count ? structures[saved.affected] : null;
+        target = resource; location = saved.location;
+        stage = (Stage)saved.stage;
+        if (stage == Stage.Active)
+        {
+            stage = Stage.Warning; BeginFire(true);
+        }
+        damagedBuildings.Clear();
+        foreach (int index in saved.damaged) if (index >= 0 && index < structures.Count && structures[index] != null) damagedBuildings.Add(structures[index]);
+        stage = (Stage)saved.stage; timer = saved.timer; damageTimer = saved.damageTimer; hasSpread = saved.spread; message = saved.message ?? "";
+        if (stage == Stage.Recovery && target != null && !target.IsActiveResource)
+        {
+            damageVisual = GameObject.CreatePrimitive(PrimitiveType.Cylinder); damageVisual.name = "Burned tree";
+            damageVisual.transform.position = location + Vector3.up * .5f; damageVisual.transform.localScale = new Vector3(.7f, .5f, .7f);
+            Destroy(damageVisual.GetComponent<Collider>()); damageVisual.GetComponent<Renderer>().material.color = new Color(.18f, .12f, .1f);
+        }
+        if (stage == Stage.Warning || stage == Stage.Active) CityEmergencyLog.Begin("fire", "Fire", location, dangerRadius);
+        if (saved.responseEnRoute && saved.responseStation >= 0 && saved.responseStation < structures.Count && structures[saved.responseStation] != null)
+            StartCoroutine(Respond(structures[saved.responseStation], saved.responsePosition));
+    }
 
     [SerializeField] private float firstEventDelay = 30f;
     [SerializeField] private float cooldown = 90f;
@@ -64,6 +107,7 @@ public class CityFireEvent : MonoBehaviour
     private GameObject responseUnit;
     private GameObject dangerMarker;
     private bool responseEnRoute;
+    private CityStructure responseStation;
 
     private void Awake()
     {
@@ -81,6 +125,10 @@ public class CityFireEvent : MonoBehaviour
     private void Update()
     {
         if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame) TogglePanel();
+        if (stage == Stage.Recovery && damagedBuildings.Count > 0 &&
+            !damagedBuildings.Exists(building => building != null && (building.IsDamaged || building.IsRepairing)) &&
+            (target == null || target.IsActiveResource))
+            ResetEvent("The fire area has recovered.");
         if (stage == Stage.Active)
         {
             UpdateBuildingDamage();
@@ -123,6 +171,7 @@ public class CityFireEvent : MonoBehaviour
                 stage = Stage.Warning;
                 timer = warningDuration;
                 message = "Fire warning in " + affectedBuilding.District + ". Dispatch a response.";
+                CityEmergencyLog.Begin("fire", "Fire", location, 12f);
                 return;
             }
         }
@@ -152,11 +201,14 @@ public class CityFireEvent : MonoBehaviour
         stage = Stage.Warning;
         timer = warningDuration;
         message = "Fire warning: dispatch a response before it spreads.";
+        CityEmergencyLog.Begin("fire", "Fire", location, 12f);
     }
 
-    private void StartFire()
+    private void StartFire() => BeginFire(false);
+
+    private void BeginFire(bool restoring)
     {
-        if ((affectedBuilding == null || affectedBuilding.IsDestroyed) && (target == null || !target.IsActiveResource))
+        if (!restoring && (affectedBuilding == null || affectedBuilding.IsDestroyed) && (target == null || !target.IsActiveResource))
         {
             ResetEvent("The fire risk passed.");
             return;
@@ -306,13 +358,20 @@ public class CityFireEvent : MonoBehaviour
         float elapsed = damageTimer;
         damageTimer = 0f;
         foreach (CityStructure building in damagedBuildings)
-            if (building != null) building.Damage(2.5f * elapsed);
+            if (building != null)
+            {
+                bool covered = CityLifeDemo.Instance != null && CityLifeDemo.Instance.HasCoverage(building.transform.position);
+                building.Damage(2.5f * elapsed * (covered ? .5f : 1f));
+                CityEmergencyLog.Damaged("fire", building);
+            }
     }
 
     private void FinishFire(bool contained)
     {
+        CityEmergencyLog.End("fire", contained);
         if (dangerMarker != null) Destroy(dangerMarker);
         if (contained && CityLifeDemo.Instance != null) CityLifeDemo.Instance.RecordContainedFire();
+        if (contained && CityScenario.Instance != null) CityScenario.Instance.RecordContainedFire(damagedBuildings);
         if (fireVisual != null) { fadingFires.Add(fireVisual); StartCoroutine(FadeFire(fireVisual)); fireVisual = null; }
         flameParticles = null; smokeParticles = null; fireLight = null;
         bool damagedAny = damagedBuildings.Exists(building => building != null && building.IsDamaged);
@@ -330,13 +389,14 @@ public class CityFireEvent : MonoBehaviour
         if (damagedAny)
         {
             stage = Stage.Recovery;
-            message = contained ? "Incendie maîtrisé. La zone nécessite des réparations." : "Le feu s'est éteint. La zone nécessite des réparations.";
+            message = contained ? "Fire contained. The area needs repairs." : "Fire ended. The area needs repairs.";
         }
-        else ResetEvent(contained ? "Incendie maîtrisé. La zone est sûre." : "Le feu s'est éteint. La zone est sûre.");
+        else ResetEvent(contained ? "Fire contained. The area is safe." : "Fire ended. The area is safe.");
     }
 
     private void ResetEvent(string result)
     {
+        CityEmergencyLog.End("fire", false);
         stage = Stage.Waiting;
         timer = cooldown;
         target = null;
@@ -393,35 +453,38 @@ public class CityFireEvent : MonoBehaviour
 
     public bool DispatchFireResponse()
     {
-        if (Time.timeScale <= 0f) { message = "Reprenez la simulation pour envoyer une équipe."; return false; }
+        if (Time.timeScale <= 0f) { message = "Resume the simulation before dispatching."; return false; }
         if (stage != Stage.Warning && stage != Stage.Active) return false;
-        if (responseEnRoute) { message = "L'équipe de pompiers est déjà en intervention ou en retour."; return false; }
+        if (responseEnRoute) { message = "Firefighters are already responding or returning."; return false; }
         CityLifeDemo demo = CityLifeDemo.Instance;
         if (demo == null)
         {
             if (!PlayerInfo.Instance.TrySpend(responseCost)) { message = "Not enough money to dispatch a response."; return false; }
+            CityEmergencyLog.Spent("fire", responseCost);
             FinishFire(true);
             return true;
         }
         CityStructure station = demo != null ? demo.FindStation() : null;
-        if (station == null) { message = "Aucune caserne disponible : construisez ou réparez une caserne."; return false; }
-        if (!PlayerInfo.Instance.TrySpend(responseCost)) { message = "Fonds insuffisants pour envoyer les pompiers."; return false; }
+        if (station == null) { message = "Build or repair an operational fire station first."; return false; }
+        if (!PlayerInfo.Instance.TrySpend(responseCost)) { message = "Not enough money to dispatch firefighters."; return false; }
+        CityEmergencyLog.Spent("fire", responseCost);
         StartCoroutine(Respond(station));
         return true;
     }
 
-    private IEnumerator Respond(CityStructure station)
+    private IEnumerator Respond(CityStructure station, Vector3? restoredPosition = null)
     {
         responseEnRoute = true;
+        responseStation = station;
         responseUnit = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        responseUnit.name = "Équipe de pompiers";
+        responseUnit.name = "Fire response unit";
         Destroy(responseUnit.GetComponent<Collider>());
         responseUnit.transform.localScale = new Vector3(1.6f, 1.2f, 2.5f);
-        responseUnit.transform.position = station.transform.position + Vector3.right * 3f;
+        responseUnit.transform.position = restoredPosition ?? station.transform.position + Vector3.right * 3f;
         responseUnit.GetComponent<Renderer>().material.color = Color.red;
         var emergencyUnit = responseUnit.AddComponent<CityEmergencyUnit>();
         emergencyUnit.Configure(CityEmergencyService.Fire, 12f);
-        message = "Pompiers en route.";
+        message = "Firefighters are en route.";
         while (responseUnit != null && station != null && !station.IsDestroyed && (stage == Stage.Warning || stage == Stage.Active))
         {
             Vector3 destination = new Vector3(location.x, responseUnit.transform.position.y, location.z);
@@ -430,7 +493,7 @@ public class CityFireEvent : MonoBehaviour
         }
         if (station != null && !station.IsDestroyed && (stage == Stage.Warning || stage == Stage.Active))
         {
-            message = "Les pompiers maîtrisent le feu.";
+            message = "Firefighters are containing the fire.";
             while (stage == Stage.Warning && station != null && !station.IsDestroyed) yield return null;
             var firefighters = new List<GameObject>();
             for (int i = 0; i < 2; i++)
@@ -456,7 +519,7 @@ public class CityFireEvent : MonoBehaviour
             Destroy(hoseObject);
             foreach (var firefighter in firefighters) if (firefighter != null) Destroy(firefighter);
         }
-        else if (station == null || station.IsDestroyed) message = "Intervention interrompue : caserne détruite.";
+        else if (station == null || station.IsDestroyed) message = "Response interrupted: fire station destroyed.";
         while (responseUnit != null && station != null && !station.IsDestroyed)
         {
             Vector3 home = station.transform.position + Vector3.right * 3f;
@@ -466,6 +529,7 @@ public class CityFireEvent : MonoBehaviour
         }
         if (responseUnit != null) Destroy(responseUnit);
         responseEnRoute = false;
+        responseStation = null;
     }
 
     public void TogglePanel()
@@ -477,123 +541,31 @@ public class CityFireEvent : MonoBehaviour
 
     private void OnGUI()
     {
+        if (JackCityUI.IsIntegratedHudActive) return;
         if (CityConstruction.IsMenuOpen) return;
         if (!panelOpen)
         {
             if (FindAnyObjectByType<JackCityUI>() == null && GUI.Button(TabRect, "Events (F)")) TogglePanel();
             return;
         }
-        GUISkin previousSkin = GUI.skin;
+        GUISkin previous = GUI.skin;
         if (largeSkin == null)
         {
             largeSkin = Instantiate(GUI.skin);
-            largeSkin.label.fontSize = 20;
+            largeSkin.label.fontSize = 15;
             largeSkin.label.wordWrap = true;
-            largeSkin.button.fontSize = 19;
-            largeSkin.button.fixedHeight = 42;
+            largeSkin.button.fontSize = 15;
             largeSkin.button.wordWrap = true;
+            largeSkin.button.fixedHeight = 32;
         }
         GUI.skin = largeSkin;
-        GUILayout.BeginArea(PanelRect, GUI.skin.box);
-        panelScroll = GUILayout.BeginScrollView(panelScroll);
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("CITY EMERGENCIES");
-        if (GUILayout.Button("Close (F)", GUILayout.Width(130f))) TogglePanel();
-        GUILayout.EndHorizontal();
-        GUILayout.Label("Citizens: " + (CityLifeDemo.Instance != null ? CityLifeDemo.Instance.VisibleResidents : CityPedestrian.CitizenCount) + " | Injured: " + CityPedestrian.InjuredCount);
-        if (CityPedestrian.InjuredCount > 0 && GUILayout.Button("Dispatch medical aid ($100)"))
-            if (!CityPedestrian.DispatchMedicalAid()) message = "Medical aid needs $100 and an operational emergency station.";
-        GUILayout.Label(message);
-        if (stage != Stage.Waiting)
-        {
-            GUILayout.Label("Location: " + location.x.ToString("F0") + ", " + location.z.ToString("F0"));
-            GUILayout.Label("Severity: " + (stage == Stage.Active ? "High" : stage == Stage.Warning ? "Warning" : "Recovery"));
-            if (affectedBuilding != null && !affectedBuilding.IsDestroyed)
-            {
-                GUILayout.Label("Building condition: " + Mathf.RoundToInt(affectedBuilding.Condition * 100f) + "%");
-                if (damagedBuildings.Count > 1) GUILayout.Label("Buildings affected: " + damagedBuildings.Count);
-            }
-            if (townCamera != null && GUILayout.Button("Focus on location")) townCamera.FocusOnGround(location);
-        }
-        if ((stage == Stage.Warning || stage == Stage.Active) && GUILayout.Button("Dispatch fire response ($" + responseCost + ")"))
-        {
-            DispatchFireResponse();
-        }
-        if (stage == Stage.Recovery && GUILayout.Button("Restore area ($" + repairCost + ")"))
-        {
-            if (!RepairFireDamage()) message = "Not enough money to restore this area.";
-        }
-        if (powerOutage != null && powerOutage.IsActive)
-        {
-            GUILayout.Space(4f);
-            GUILayout.Label(powerOutage.Status);
-            if (powerOutage.IsActive && GUILayout.Button("Repair power ($" + powerOutage.RepairCost + ")"))
-            {
-                if (!powerOutage.DispatchRepair()) message = "Not enough money to repair power.";
-            }
-        }
-        if (naturalDisaster != null && naturalDisaster.HasIncident)
-        {
-            GUILayout.Space(4f);
-            GUILayout.Label(naturalDisaster.Status);
-            if (naturalDisaster.CanRespond && GUILayout.Button("Prepare emergency response ($100)"))
-                if (!naturalDisaster.DispatchResponse()) message = "Not enough money to prepare the area.";
-            if (naturalDisaster.HasIncident && GUILayout.Button("Focus on natural disaster")) naturalDisaster.Focus();
-            if (naturalDisaster.NeedsRepair && GUILayout.Button("Repair disaster damage ($" + naturalDisaster.RepairCost + ")"))
-            {
-                if (!naturalDisaster.Repair()) message = "Not enough money to repair disaster damage.";
-            }
-        }
-        CityLegacyEvents legacy = CityLegacyEvents.Instance;
-        if (legacy != null && legacy.IsReady && legacy.RaidRunning)
-        {
-            GUILayout.Label(legacy.Status);
-            if (GUILayout.Button("Dispatch security ($100)") && !legacy.DispatchSecurity())
-                message = "Not enough money to dispatch security.";
-        }
-
-        if (GUILayout.Button(showEventButtons ? "Hide event controls" : "Start an event"))
-            showEventButtons = !showEventButtons;
-
-        if (showEventButtons)
-        {
-            if (stage == Stage.Waiting && GUILayout.Button("Fire")) StartFireEvent();
-            if (powerOutage != null && !powerOutage.IsActive && GUILayout.Button("Power outage"))
-                powerOutage.TriggerOutage();
-            if (legacy != null && legacy.IsReady)
-            {
-                if (!legacy.RaidRunning && GUILayout.Button("Bandit raid")) legacy.StartRaid();
-                if (GUILayout.Button("Nuclear event")) legacy.LaunchBomb();
-            }
-
-            CityStructure eventTarget = CityStructure.RandomIntact();
-            if (naturalDisaster != null && !naturalDisaster.HasIncident && eventTarget != null)
-            {
-                foreach (CityDisasterEvent.Disaster type in System.Enum.GetValues(typeof(CityDisasterEvent.Disaster)))
-                {
-                    string label = type.ToString();
-                    if (GUILayout.Button(label) && naturalDisaster.TryStartAtRandomBuilding(type))
-                        naturalDisaster.Focus();
-                }
-            }
-        }
-
-        if (CityStructure.All.Exists(building => building != null && building.IsDestroyed))
-        {
-            if (GUILayout.Button("Rebuild destroyed buildings ($150)"))
-            {
-                if (!RebuildDestroyedBuildings()) message = "Not enough money to rebuild.";
-            }
-        }
-
-
-        GUILayout.EndScrollView();
-        GUILayout.EndArea();
-        GUI.skin = previousSkin;
+        CityEmergencyCommandCenter.Draw(this, PanelRect);
+        GUI.skin = previous;
     }
 
     private void OnDestroy()
     {
+        CityEmergencyLog.Cancel("fire");
         if (Instance == this) Instance = null;
         if (largeSkin != null) Destroy(largeSkin);
         if (fireVisual != null) Destroy(fireVisual);

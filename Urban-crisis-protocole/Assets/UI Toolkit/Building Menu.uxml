@@ -1,9 +1,8 @@
 <ui:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <Style src="project://database/Assets/UI%20Toolkit/USS/BuildingMenu.uss?fileID=7433441132597879392&amp;guid=3cb5ceb7f3cd2d34d94432acf88269d1&amp;type=3#BuildingMenu"/>
-    <ui:VisualElement name="Container" class="bottom-bar">
+    <ui:VisualElement name="Container" class="bottom-bar hud-block">
         <ui:VisualElement name="AboveBar" picking-mode="Ignore" class="above-bar">
-            <ui:VisualElement name="BackColor" style="flex-grow: 1; position: absolute; bottom: -120px; width: 750px; height: 120px; background-color: rgb(45, 45, 48); left: auto; right: auto; align-self: center;"/>
-            <ui:VisualElement name="BuildingInfo" class="panel building-info" style="bottom: auto; top: auto; position: absolute;">
+            <ui:VisualElement name="BuildingInfo" class="panel building-info">
                 <ui:VisualElement name="ModelContainer" class="model-container" style="background-image: url(&quot;project://database/Assets/Scenes/ViewModel%20Render.renderTexture?fileID=8400000&amp;guid=91287b08afaea5a4eb7085e59cc09460&amp;type=2#ViewModel Render&quot;);"/>
                 <ui:VisualElement name="DetailsContainer" class="details">
                     <ui:VisualElement>
@@ -15,8 +14,22 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:ScrollView name="BuildingsContainer" mode="Horizontal" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped" focusable="false" class="centered-scroll-view buildings-scroll" style="position: absolute; bottom: -120px; background-color: rgb(45, 45, 48);"/>
+            <ui:ScrollView name="BuildingsContainer" mode="Horizontal" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped" focusable="false" class="centered-scroll-view buildings-scroll hud-block"/>
         </ui:VisualElement>
+        <ui:VisualElement name="SelectorsContainer" class="selectors-container">
+            <ui:Button text="🏡" name="HousesSelector" class="bar-tile selector-btn"/>
+            <ui:Button text="💵" name="BusinessesSelector" class="bar-tile selector-btn"/>
+            <ui:Button text="⚡" name="ElectricitySelector" parse-escape-sequences="false" class="bar-tile selector-btn"/>
+            <ui:Button text="💧" name="WaterSelector" class="bar-tile selector-btn"/>
+            <ui:Button text="🪖" name="MilitarySelector" class="bar-tile selector-btn"/>
+            <ui:Button text="🔬" name="ResearchSelector" class="bar-tile selector-btn"/>
+            <ui:Button name="CasinoButton" tooltip="Casino" class="bar-tile selector-btn" style="background-image: url(&quot;project://database/Assets/Resources/ToolbarIcons/Casino.png?fileID=2800000&amp;guid=e33ec1f2f4124204fb225b7a34b4ae06&amp;type=3#Casino&quot;); -unity-background-scale-mode: scale-to-fit;"/>
+            <ui:Button name="EventsButton" tooltip="Events" class="bar-tile selector-btn" style="background-image: url(&quot;project://database/Assets/Resources/ToolbarIcons/Events.png?fileID=2800000&amp;guid=55d968f5588960a4d8f3c63e35e40c4c&amp;type=3#Events&quot;); -unity-background-scale-mode: scale-to-fit;"/>
+            <ui:Button name="AtomicBombButton" tooltip="Atomic bomb" class="bar-tile selector-btn" style="background-image: url(&quot;project://database/Assets/Resources/ToolbarIcons/AtomicBomb.png?fileID=2800000&amp;guid=41ee1623150f63542ade5d09d8f97914&amp;type=3#AtomicBomb&quot;); -unity-background-scale-mode: scale-to-fit;"/>
+        </ui:VisualElement>
+        <ui:Button text="👩🏿‍🔬" name="ResearchTreeButton" class="bar-tile selector-btn"/>
+    </ui:VisualElement>
+    <ui:VisualElement name="TopHud" class="hud-top hud-block">
         <ui:VisualElement name="StatsContainer" class="stats-container">
             <ui:VisualElement name="MoneyTile" class="bar-tile money-tile">
                 <ui:Label text="💵" class="bar-icon"/>
@@ -45,21 +58,60 @@
             </ui:VisualElement>
             <ui:Button name="SpeedButton" text="1x" tooltip="Hold Space or click to speed up the simulation" class="bar-tile speed-button"/>
         </ui:VisualElement>
-        <ui:VisualElement name="SelectorsContainer" class="selectors-container">
-            <ui:Button text="🏡" name="HousesSelector" class="bar-tile selector-btn"/>
-            <ui:Button text="💵" name="BusinessesSelector" class="bar-tile selector-btn"/>
-            <ui:Button text="⚡" name="ElectricitySelector" parse-escape-sequences="false" class="bar-tile selector-btn"/>
-            <ui:Button text="💧" name="WaterSelector" class="bar-tile selector-btn"/>
-            <ui:Button text="🪖" name="MilitarySelector" class="bar-tile selector-btn"/>
-            <ui:Button text="🔬" name="ResearchSelector" class="bar-tile selector-btn"/>
-            <ui:Button name="CasinoButton" tooltip="Casino" class="bar-tile selector-btn" style="background-image: url(&quot;project://database/Assets/Resources/ToolbarIcons/Casino.png?fileID=2800000&amp;guid=e33ec1f2f4124204fb225b7a34b4ae06&amp;type=3#Casino&quot;); -unity-background-scale-mode: scale-to-fit;"/>
-            <ui:Button name="EventsButton" tooltip="Events" class="bar-tile selector-btn" style="background-image: url(&quot;project://database/Assets/Resources/ToolbarIcons/Events.png?fileID=2800000&amp;guid=55d968f5588960a4d8f3c63e35e40c4c&amp;type=3#Events&quot;); -unity-background-scale-mode: scale-to-fit;"/>
-            <ui:Button name="AtomicBombButton" tooltip="Atomic bomb" class="bar-tile selector-btn" style="background-image: url(&quot;project://database/Assets/Resources/ToolbarIcons/AtomicBomb.png?fileID=2800000&amp;guid=41ee1623150f63542ade5d09d8f97914&amp;type=3#AtomicBomb&quot;); -unity-background-scale-mode: scale-to-fit;"/>
-        </ui:VisualElement>
-        <ui:VisualElement name="BarSpacer" picking-mode="Ignore" class="bar-spacer"/>
-        <ui:Button text="👩🏿‍🔬" name="ResearchTreeButton" class="bar-tile selector-btn"/>
+        <ui:Label name="FinanceStatus" class="hud-finance" />
+        <ui:Button name="ResourceStatus" class="hud-resources hud-action" />
     </ui:VisualElement>
-    <ui:VisualElement name="BuildingPopUp" class="panel popup">
+    <ui:ScrollView name="LeftHud" class="hud-left hud-block">
+        <ui:Label text="CITY STATUS" class="hud-heading" />
+        <ui:Label name="MissionStatus" class="hud-copy" />
+        <ui:VisualElement name="ChallengeControls" class="overlay-buttons">
+            <ui:Button name="StormChallenge" text="Storm challenge" class="hud-action" />
+            <ui:Button name="QuakeChallenge" text="Quake challenge" class="hud-action" />
+        </ui:VisualElement>
+        <ui:Label name="ChallengeReason" class="hud-copy" />
+        <ui:Button name="AlertButton" text="No active emergencies" class="hud-action" />
+        <ui:Label text="SAVE AND LOAD" class="hud-heading" />
+        <ui:VisualElement class="overlay-buttons">
+            <ui:Button name="SaveGame" text="Save (Ctrl+S)" class="hud-action overlay-button" />
+            <ui:Button name="LoadGame" text="Load (F9)" class="hud-action overlay-button" />
+            <ui:Button name="LoadAuto" text="Autosave" class="hud-action overlay-button" />
+        </ui:VisualElement>
+        <ui:Label name="SaveStatus" class="hud-copy" />
+        <ui:Label text="MAP OVERLAYS" class="hud-heading" />
+        <ui:Label name="OverlayLegend" class="hud-copy" />
+        <ui:Label text="Keys: E build · R rotate · F emergencies · O overlays · V switch city · Space speed" class="hud-copy" />
+        <ui:VisualElement class="overlay-buttons">
+            <ui:Button name="OverlayOff" text="Off" class="hud-action overlay-button" />
+            <ui:Button name="OverlayFire" text="Fire" class="hud-action overlay-button" />
+            <ui:Button name="OverlayPower" text="Power" class="hud-action overlay-button" />
+            <ui:Button name="OverlayWater" text="Water" class="hud-action overlay-button" />
+            <ui:Button name="OverlayCondition" text="Condition" class="hud-action overlay-button" />
+            <ui:Button name="OverlayRisk" text="Risk" class="hud-action overlay-button" />
+        </ui:VisualElement>
+    </ui:ScrollView>
+    <ui:VisualElement name="PlacementPanel" class="hud-placement hud-block">
+        <ui:Label name="PlacementStatus" class="hud-copy" />
+        <ui:Button name="PlaceButton" text="Place automatically" class="hud-action" />
+        <ui:Button name="ConfirmStationButton" text="Build fire station" class="hud-action" />
+        <ui:Button name="CancelStationButton" text="Cancel preview" class="hud-action" />
+    </ui:VisualElement>
+    <ui:VisualElement name="EmergencyPanel" class="panel emergency-panel hud-block" />
+    <ui:VisualElement name="ResourcePanel" class="panel emergency-panel hud-block">
+        <ui:Label text="CITY RESOURCES" class="hud-heading" />
+        <ui:Label name="ResourceDetails" class="hud-copy" />
+        <ui:Button name="AdvanceClockButton" text="Advance time" class="hud-action" />
+        <ui:Button name="CloseResourcesButton" text="Close" class="hud-action" />
+    </ui:VisualElement>
+    <ui:Label name="CitizenStatus" class="panel citizen-panel hud-block" />
+    <ui:VisualElement name="FacilityPanel" class="panel facility-panel hud-block">
+        <ui:Label name="FacilityTitle" class="hud-heading" />
+        <ui:Label name="FacilityDetails" class="hud-copy" />
+        <ui:Button name="FacilityRepair" text="Repair ($50)" class="hud-action" />
+        <ui:Label name="FacilityRepairReason" class="hud-copy" />
+        <ui:Button name="FacilityClose" text="Close" class="hud-action" />
+    </ui:VisualElement>
+    <ui:VisualElement name="BuildingPopUp" class="panel popup hud-block">
+        <ui:ScrollView name="BuildingDetailsContent" class="building-details-scroll">
         <ui:VisualElement class="popup-top">
             <ui:Label name="PopUpBuildingName" text="⚡ Power Plant" class="title popup-title"/>
             <ui:VisualElement class="popup-grid">
@@ -87,10 +139,11 @@
         </ui:VisualElement>
         <ui:Label name="BuildingStatus" text="" class="building-status"/>
         <ui:VisualElement class="popup-footer">
-            <ui:Button text="Vendre 💰" name="SellButton" class="sell-button"/>
+            <ui:Button text="Sell 💰" name="SellButton" class="sell-button"/>
         </ui:VisualElement>
+        </ui:ScrollView>
     </ui:VisualElement>
-    <ui:VisualElement name="research-tree-root" class="research-root" style="flex-grow: 1; left: -1920px;">
+    <ui:VisualElement name="research-tree-root" class="research-root hud-block" style="flex-grow: 1; left: -1920px;">
         <ui:VisualElement class="rt-header">
             <ui:Label text="🔬 Research Tree" class="rt-title"/>
             <ui:VisualElement class="rt-header-right">

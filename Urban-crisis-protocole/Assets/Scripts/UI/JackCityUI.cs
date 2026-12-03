@@ -12,9 +12,22 @@ public class JackCityUI : MonoBehaviour
     private ResearchTreeUI research;
     private IBuilding selected;
     private GameObject selectedObject;
+    private CityStructure selectedFacility;
     private Label placementStatus;
     private Label financeStatus;
-    private Label alertStatus;
+    private Button alertButton;
+    private VisualElement placementPanel;
+    private VisualElement emergencyPanel;
+    private Label overlayLegend;
+    private CityNeedsOverlay overlay;
+    private CitySelectionHighlight selectionHighlight;
+    private CityNeedsOverlay.Layer previousOverlay;
+    private Vector3 stationSite;
+    private bool stationPreview;
+    private bool resourcesOpen;
+    private float nextEmergencyRefresh;
+    private string stationMessage = "";
+    private static JackCityUI instance;
     private Label missionStatus;
     private Label citizenStatus;
     private Label neighborhoodStatus;
@@ -23,6 +36,8 @@ public class JackCityUI : MonoBehaviour
     private Button placeButton;
     private Button repairButton;
     private Button upgradeButton;
+    private Label repairReason;
+    private Label upgradeReason;
     private Label hoverTooltip;
     private Label progressText;
     private VisualElement progressTrack;
@@ -30,10 +45,12 @@ public class JackCityUI : MonoBehaviour
     private float nextHoverCheck;
     [SerializeField, Min(0.1f)] private float repairDuration = 6f;
     private bool showCards;
+    private bool saveShortcutHeld;
     private int section = -1;
 
     private void Awake()
     {
+        instance = this;
         panel = GetComponent<PanelRenderer>();
         research = GetComponent<ResearchTreeUI>();
         panel.RegisterUIReloadCallback(Setup);
@@ -44,9 +61,12 @@ public class JackCityUI : MonoBehaviour
     {
         construction = FindAnyObjectByType<CityConstruction>();
         if (CityLifeDemo.Instance == null) gameObject.AddComponent<CityLifeDemo>();
+        if (CityScenario.Instance == null) gameObject.AddComponent<CityScenario>();
+        CitySaveManager.Ensure();
     }
     private void OnDestroy()
     {
+        if (instance == this) instance = null;
         if (panel != null) panel.UnregisterUIReloadCallback(Setup);
         if (research != null) research.ResearchChanged -= RefreshOpenSection;
     }
@@ -61,57 +81,40 @@ public class JackCityUI : MonoBehaviour
     private void Setup(PanelRenderer renderer, VisualElement visual, int version)
     {
         root = visual;
-        placementStatus = new Label();
-        placementStatus.style.position = Position.Absolute;
-        placementStatus.style.top = 55;
-        placementStatus.style.left = new StyleLength(new Length(35, LengthUnit.Percent));
-        placementStatus.style.color = Color.white;
-        placementStatus.style.backgroundColor = new Color(0.12f, 0.12f, 0.14f, 0.9f);
-        placementStatus.style.paddingLeft = 12;
-        placementStatus.style.paddingRight = 12;
-        placementStatus.style.paddingTop = 6;
-        placementStatus.style.paddingBottom = 6;
-        placementStatus.style.display = DisplayStyle.None;
-        root.Add(placementStatus);
-        financeStatus = new Label { tooltip = "Gross income, upkeep, and net income per simulated second" };
-        financeStatus.style.position = Position.Absolute;
-        financeStatus.style.top = 230;
-        financeStatus.style.left = 20;
-        financeStatus.style.color = Color.white;
-        financeStatus.style.backgroundColor = new Color(0.12f, 0.12f, 0.14f, 0.9f);
-        financeStatus.style.paddingLeft = 8;
-        financeStatus.style.paddingRight = 8;
-        root.Add(financeStatus);
-        alertStatus = new Label();
-        alertStatus.style.position = Position.Absolute;
-        alertStatus.style.top = 256;
-        alertStatus.style.left = 20;
-        alertStatus.style.color = Color.white;
-        alertStatus.style.backgroundColor = new Color(0.55f, 0.18f, 0.08f, 0.94f);
-        alertStatus.style.paddingLeft = 8;
-        alertStatus.style.paddingRight = 8;
-        alertStatus.style.display = DisplayStyle.None;
-        root.Add(alertStatus);
-        missionStatus = new Label { pickingMode = PickingMode.Ignore };
-        missionStatus.style.position = Position.Absolute;
-        missionStatus.style.top = 305; missionStatus.style.left = 20;
-        missionStatus.style.color = Color.white;
-        missionStatus.style.backgroundColor = new Color(.1f, .15f, .2f, .9f);
-        missionStatus.style.paddingLeft = 8; missionStatus.style.paddingRight = 8;
-        root.Add(missionStatus);
-        citizenStatus = new Label { pickingMode = PickingMode.Ignore };
-        citizenStatus.style.position = Position.Absolute;
-        citizenStatus.style.top = 345; citizenStatus.style.left = 20;
-        citizenStatus.style.color = Color.white;
-        citizenStatus.style.backgroundColor = new Color(.1f, .15f, .2f, .9f);
-        citizenStatus.style.display = DisplayStyle.None;
-        root.Add(citizenStatus);
-        placeButton = new Button(() => FindAnyObjectByType<BuildingManager>()?.PlaceSelectedInBuildArea()) { text = "Place automatically" };
-        placeButton.style.position = Position.Absolute;
-        placeButton.style.top = 90;
-        placeButton.style.left = new StyleLength(new Length(35, LengthUnit.Percent));
-        placeButton.style.display = DisplayStyle.None;
-        root.Add(placeButton);
+        root.RegisterCallback<GeometryChangedEvent>(evt => root.EnableInClassList("compact-hud", evt.newRect.width < 900f));
+        placementPanel = root.Q("PlacementPanel");
+        placementStatus = root.Q<Label>("PlacementStatus");
+        financeStatus = root.Q<Label>("FinanceStatus");
+        alertButton = root.Q<Button>("AlertButton");
+        missionStatus = root.Q<Label>("MissionStatus");
+        citizenStatus = root.Q<Label>("CitizenStatus");
+        overlayLegend = root.Q<Label>("OverlayLegend");
+        emergencyPanel = root.Q("EmergencyPanel");
+        placeButton = root.Q<Button>("PlaceButton");
+        placeButton.clicked += () => FindAnyObjectByType<BuildingManager>()?.PlaceSelectedInBuildArea();
+        root.Q<Button>("ConfirmStationButton").clicked += ConfirmStation;
+        root.Q<Button>("CancelStationButton").clicked += CancelStation;
+        alertButton.clicked += () => { resourcesOpen = false; CityFireEvent.Instance?.TogglePanel(); };
+        root.Q<Button>("StormChallenge").clicked += () => CityScenario.Instance?.StartChallenge(CityDisasterEvent.Disaster.Thunderstorm);
+        root.Q<Button>("QuakeChallenge").clicked += () => CityScenario.Instance?.StartChallenge(CityDisasterEvent.Disaster.Earthquake);
+        root.Q<Button>("SaveGame").clicked += () => CitySaveManager.Instance?.Save(false);
+        root.Q<Button>("LoadGame").clicked += () => CitySaveManager.Instance?.Load(false);
+        root.Q<Button>("LoadAuto").clicked += () => CitySaveManager.Instance?.Load(true);
+        root.Q<Button>("ResourceStatus").clicked += () => { resourcesOpen = !resourcesOpen; CityFireEvent.ClosePanel(); };
+        root.Q<Button>("CloseResourcesButton").clicked += () => resourcesOpen = false;
+        root.Q<Button>("AdvanceClockButton").clicked += () => FindAnyObjectByType<ResourceUIManager>()?.AdvanceClock();
+        root.Q<Button>("FacilityClose").clicked += CloseBuilding;
+        root.Q<Button>("FacilityRepair").clicked += RepairFacility;
+        overlay = GetComponent<CityNeedsOverlay>();
+        if (overlay == null) overlay = gameObject.AddComponent<CityNeedsOverlay>();
+        selectionHighlight = GetComponent<CitySelectionHighlight>();
+        if (selectionHighlight == null) selectionHighlight = gameObject.AddComponent<CitySelectionHighlight>();
+        BindOverlay("OverlayOff", CityNeedsOverlay.Layer.Off);
+        BindOverlay("OverlayFire", CityNeedsOverlay.Layer.Fire);
+        BindOverlay("OverlayPower", CityNeedsOverlay.Layer.Power);
+        BindOverlay("OverlayWater", CityNeedsOverlay.Layer.Water);
+        BindOverlay("OverlayCondition", CityNeedsOverlay.Layer.Condition);
+        BindOverlay("OverlayRisk", CityNeedsOverlay.Layer.Risk);
         root.Q("BuildingInfo").style.display = DisplayStyle.None;
         root.Q("BuildingPopUp").style.display = DisplayStyle.None;
         root.Q("BuildingsContainer").style.display = DisplayStyle.None;
@@ -127,57 +130,29 @@ public class JackCityUI : MonoBehaviour
         var sellButton = root.Q<Button>("SellButton");
         sellButton.clicked += SellSelected;
         sellButton.tooltip = "Sell the selected building for 80% of its price.";
-        var popup = root.Q("BuildingPopUp");
+        var popup = root.Q("BuildingDetailsContent");
         var closeBuilding = new Button(CloseBuilding) { text = "×", name = "CloseBuildingButton", tooltip = "Close building details" };
-        closeBuilding.style.position = Position.Absolute;
-        closeBuilding.style.right = 4;
-        closeBuilding.style.top = 4;
-        closeBuilding.style.width = 34;
-        closeBuilding.style.height = 34;
-        closeBuilding.style.fontSize = 20;
-        popup.Add(closeBuilding);
-        progressText = new Label { name = "OperationProgressText" };
-        progressText.style.color = Color.white;
-        progressTrack = new VisualElement { name = "OperationProgress" };
-        progressTrack.style.height = 12;
-        progressTrack.style.backgroundColor = new Color(0.16f, 0.18f, 0.21f);
-        progressFill = new VisualElement();
-        progressFill.style.height = 12;
-        progressFill.style.backgroundColor = new Color(0.22f, 0.78f, 0.48f);
-        progressTrack.Add(progressFill);
-        popup.Insert(popup.childCount - 2, progressText);
-        popup.Insert(popup.childCount - 2, progressTrack);
-        repairButton = new Button(RepairSelected) { text = "Repair", tooltip = "Repair this building over time; the cost is shown on the button." };
-        repairButton.name = "RepairButton";
-        popup.Insert(popup.childCount - 2, repairButton);
-        upgradeButton = new Button(UpgradeSelected) { name = "UpgradeButton", text = "Améliorer" };
-        popup.Insert(popup.childCount - 2, upgradeButton);
+        closeBuilding.AddToClassList("hud-action"); closeBuilding.AddToClassList("hud-close"); root.Q("BuildingPopUp").Add(closeBuilding);
+        progressText = new Label { name = "OperationProgressText" }; progressText.AddToClassList("hud-copy");
+        progressTrack = new VisualElement { name = "OperationProgress" }; progressTrack.AddToClassList("hud-progress-track");
+        progressFill = new VisualElement(); progressFill.AddToClassList("hud-progress-fill"); progressTrack.Add(progressFill);
+        popup.Insert(popup.childCount - 1, progressText);
+        popup.Insert(popup.childCount - 1, progressTrack);
+        repairButton = new Button(RepairSelected) { name = "RepairButton", text = "Repair", tooltip = "Repair this building over time; the cost is shown on the button." };
+        repairButton.AddToClassList("hud-action"); popup.Insert(popup.childCount - 1, repairButton);
+        repairReason = new Label(); repairReason.AddToClassList("hud-copy"); popup.Insert(popup.childCount - 1, repairReason);
+        upgradeButton = new Button(UpgradeSelected) { name = "UpgradeButton", text = "Upgrade" };
+        upgradeButton.AddToClassList("hud-action"); popup.Insert(popup.childCount - 1, upgradeButton);
+        upgradeReason = new Label(); upgradeReason.AddToClassList("hud-copy"); popup.Insert(popup.childCount - 1, upgradeReason);
         neighborhoodStatus = new Label { name = "NeighborhoodNeeds", pickingMode = PickingMode.Ignore };
-        neighborhoodStatus.style.whiteSpace = WhiteSpace.Normal;
-        neighborhoodStatus.style.color = Color.white;
-        neighborhoodStatus.style.position = Position.Absolute;
-        neighborhoodStatus.style.right = 350;
-        neighborhoodStatus.style.top = new Length(20, LengthUnit.Percent);
-        neighborhoodStatus.style.width = 280;
-        neighborhoodStatus.style.paddingLeft = 10; neighborhoodStatus.style.paddingRight = 10;
-        neighborhoodStatus.style.paddingTop = 8; neighborhoodStatus.style.paddingBottom = 8;
-        neighborhoodStatus.style.backgroundColor = new Color(.08f, .1f, .13f, .95f);
-        neighborhoodStatus.style.display = DisplayStyle.None;
-        root.Add(neighborhoodStatus);
+        neighborhoodStatus.AddToClassList("hud-neighborhood"); neighborhoodStatus.style.display = DisplayStyle.None;
+        popup.Insert(popup.childCount - 1, neighborhoodStatus);
         hoverTooltip = new Label { name = "BuildingHoverTooltip", pickingMode = PickingMode.Ignore };
-        hoverTooltip.style.position = Position.Absolute;
-        hoverTooltip.style.color = Color.white;
-        hoverTooltip.style.backgroundColor = new Color(0.08f, 0.1f, 0.13f, 0.96f);
-        hoverTooltip.style.paddingLeft = 8;
-        hoverTooltip.style.paddingRight = 8;
-        hoverTooltip.style.paddingTop = 5;
-        hoverTooltip.style.paddingBottom = 5;
-        hoverTooltip.style.display = DisplayStyle.None;
-        root.Add(hoverTooltip);
+        hoverTooltip.AddToClassList("hud-tooltip"); hoverTooltip.style.display = DisplayStyle.None; root.Add(hoverTooltip);
         var speedButton = root.Q<Button>("SpeedButton");
         if (speedButton != null) { speedButton.tooltip = "Switch between normal and double simulation speed."; speedButton.clicked += () => FindAnyObjectByType<DayNightCycle>()?.ToggleSpeed(); }
         var population = root.Q<Label>("PopulationValue");
-        if (population != null) population.tooltip = "Nombre total d'habitants ; les travailleurs sont inclus.";
+        if (population != null) population.tooltip = "Total residents, including workers.";
         SetupAction("CasinoButton", "ToolbarIcons/Casino", "Casino", () => ShowActionSection(6));
         SetupAction("EventsButton", "ToolbarIcons/Events", "Events", () => ShowActionSection(7));
         SetupAction("AtomicBombButton", "ToolbarIcons/AtomicBomb", "Atomic bomb", () => ShowActionSection(8));
@@ -202,38 +177,95 @@ public class JackCityUI : MonoBehaviour
     {
         if (root == null) return;
         var p = PlayerInfo.Instance;
+        if (Keyboard.current != null && CitySaveManager.Instance != null)
+        {
+            bool saving = (Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.rightCtrlKey.isPressed) && Keyboard.current.sKey.isPressed;
+            if (saving && !saveShortcutHeld) CitySaveManager.Instance.Save(false);
+            saveShortcutHeld = saving;
+            if (Keyboard.current.f9Key.wasPressedThisFrame) CitySaveManager.Instance.Load(false);
+            if (Keyboard.current.oKey.wasPressedThisFrame && overlay != null)
+            {
+                if (stationPreview) CancelStation();
+                overlay.SetLayer((CityNeedsOverlay.Layer)(((int)overlay.Current + 1) % 6)); UpdateOverlayButtons();
+            }
+        }
+        else saveShortcutHeld = false;
+        var saves = CitySaveManager.Instance;
+        if (saves != null)
+        {
+            bool manual = saves.HasSave(false), automatic = saves.HasSave(true);
+            string availability = !manual && !automatic ? "No saves yet. Autosave runs every 2 minutes." : !manual ? "No manual save yet." : !automatic ? "No autosave yet." : "Manual save and autosave available.";
+            Set("SaveStatus", string.IsNullOrEmpty(saves.Status) ? availability : saves.Status + "\n" + availability);
+            root.Q<Button>("LoadGame").tooltip = manual ? "Load the manual save." : "No manual save yet.";
+            root.Q<Button>("LoadAuto").tooltip = automatic ? "Load the autosave." : "No autosave yet.";
+            root.Q<Button>("LoadGame").SetEnabled(!saves.Loading && manual);
+            root.Q<Button>("LoadAuto").SetEnabled(!saves.Loading && automatic);
+            root.Q<Button>("SaveGame").SetEnabled(!saves.Loading);
+        }
         if (construction == null) construction = FindAnyObjectByType<CityConstruction>();
         var manager = construction != null ? construction.GetComponentInChildren<BuildingManager>() : null;
         if (manager == null) manager = FindAnyObjectByType<BuildingManager>();
-        if (placementStatus != null && manager != null)
+        bool regularPlacement = manager != null && manager.HasSelection && !stationPreview;
+        placementPanel.style.display = regularPlacement || stationPreview ? DisplayStyle.Flex : DisplayStyle.None;
+        placeButton.style.display = regularPlacement ? DisplayStyle.Flex : DisplayStyle.None;
+        root.Q("ConfirmStationButton").style.display = stationPreview ? DisplayStyle.Flex : DisplayStyle.None;
+        root.Q("CancelStationButton").style.display = stationPreview ? DisplayStyle.Flex : DisplayStyle.None;
+        if (stationPreview)
         {
-            placementStatus.text = manager.Status;
-            placementStatus.style.display = manager.HasSelection ? DisplayStyle.Flex : DisplayStyle.None;
-            placeButton.style.display = manager.HasSelection ? DisplayStyle.Flex : DisplayStyle.None;
+            bool enough = p.GetMoney >= CityLifeDemo.StationMoneyCost && p.GetWood >= CityLifeDemo.StationWoodCost;
+            root.Q<Button>("ConfirmStationButton").SetEnabled(enough);
+            string requirement = p.GetMoney < CityLifeDemo.StationMoneyCost && p.GetWood < CityLifeDemo.StationWoodCost ? "! Need $150 and 5 wood." :
+                p.GetMoney < CityLifeDemo.StationMoneyCost ? "! Need $150." : p.GetWood < CityLifeDemo.StationWoodCost ? "! Need 5 wood." : "";
+            placementStatus.text = $"Fire station: $150 + 5 wood | range 60 | {overlay.PreviewHomes} homes, {overlay.PreviewResidents} residents in range\n" +
+                (!string.IsNullOrEmpty(requirement) ? requirement : string.IsNullOrEmpty(stationMessage) ? "Confirm to build at the highlighted site." : stationMessage);
         }
-        float dashboardBottom = ResourceUIManager.PanelBottom;
-        float uiScale = Screen.height > 0 && root.resolvedStyle.height > 0 ? root.resolvedStyle.height / Screen.height : 1f;
-        if (financeStatus != null) financeStatus.style.top = (dashboardBottom + 8f) * uiScale;
-        if (alertStatus != null) alertStatus.style.top = (dashboardBottom + 34f) * uiScale;
+        else if (regularPlacement) placementStatus.text = manager.Status;
         Set("MoneyValue", "$" + p.FormattedMoney);
-        if (financeStatus != null)
-        {
-            financeStatus.text = $"Revenus ${p.IncomePerSecond:F2}/s  |  Entretien ${p.ExpensesPerSecond:F2}/s  |  Net ${p.NetPerSecond:F2}/s" +
-                (p.NetPerSecond < 0f ? "  — Déficit : entretien supérieur aux revenus" : "");
-            financeStatus.style.color = p.NetPerSecond < 0f ? new Color(1f, .55f, .45f) : Color.white;
-        }
+        financeStatus.text = $"NET ${p.NetPerSecond:F2}/s\nIncome ${p.IncomePerSecond:F2} · Upkeep ${p.ExpensesPerSecond:F2}";
+        financeStatus.EnableInClassList("hud-negative", p.NetPerSecond < 0f);
+        root.Q<Button>("ResourceStatus").text = $"WOOD {p.GetWood}   STONE {p.GetStone}\nCOAL {p.getCoal}  ·  Details";
         if (outage == null) outage = FindAnyObjectByType<CityPowerOutage>();
         var fire = CityFireEvent.Instance;
-        string alert = outage != null && outage.IsActive ? outage.Status : fire != null && fire.HasAlert ? fire.Status : null;
-        if (alertStatus != null)
+        int incidents = (outage != null && outage.IsActive ? 1 : 0) + (fire != null && fire.HasAlert ? 1 : 0) +
+            (CityDisasterEvent.Instance != null && CityDisasterEvent.Instance.HasIncident ? 1 : 0) +
+            (CityLegacyEvents.Instance != null && CityLegacyEvents.Instance.RaidRunning ? 1 : 0);
+        alertButton.text = incidents > 0 ? "! " + incidents + " active incident(s)  ·  Manage (F)" : "Emergency center (F)";
+        alertButton.EnableInClassList("hud-alert", incidents > 0);
+        if (missionStatus != null && CityScenario.Instance != null)
+            missionStatus.text = CityScenario.Instance.Objective + "\n" + (string.IsNullOrEmpty(stationMessage) || stationPreview ? CityScenario.Instance.Notice : stationMessage) +
+                (CityLifeDemo.Instance != null && !string.IsNullOrEmpty(CityLifeDemo.Instance.Notice) ? "\n" + CityLifeDemo.Instance.Notice : "");
+        var challenges = root.Q("ChallengeControls");
+        challenges.style.display = CityScenario.Instance != null && CityScenario.Instance.Complete ? DisplayStyle.Flex : DisplayStyle.None;
+        bool canChallenge = CityScenario.Instance != null && CityScenario.Instance.Complete && !CityScenario.Instance.ChallengeActive &&
+            CityDisasterEvent.Instance != null && !CityDisasterEvent.Instance.HasIncident;
+        root.Q<Button>("StormChallenge").SetEnabled(canChallenge);
+        root.Q<Button>("QuakeChallenge").SetEnabled(canChallenge);
+        Set("ChallengeReason", CityScenario.Instance != null && CityScenario.Instance.Complete && !canChallenge ? "! Resolve the current disaster or challenge first." : "");
+        if (overlayLegend != null && overlay != null) overlayLegend.text = overlay.Legend;
+        bool emergencyOpen = CityFireEvent.IsMenuOpen;
+        if (emergencyOpen) resourcesOpen = false;
+        emergencyPanel.style.display = emergencyOpen ? DisplayStyle.Flex : DisplayStyle.None;
+        root.Q("ResourcePanel").style.display = resourcesOpen ? DisplayStyle.Flex : DisplayStyle.None;
+        if (resourcesOpen)
         {
-            alertStatus.text = alert ?? "";
-            alertStatus.style.display = alert == null ? DisplayStyle.None : DisplayStyle.Flex;
+            var resources = FindAnyObjectByType<ResourceUIManager>();
+            Set("ResourceDetails", resources != null ? resources.IntegratedDetails : "Resource details unavailable.");
         }
-        if (missionStatus != null && CityLifeDemo.Instance != null)
-            missionStatus.text = CityLifeDemo.Instance.Objective + "\n" + CityLifeDemo.Instance.Notice;
+        if (emergencyOpen && Time.unscaledTime >= nextEmergencyRefresh)
+        {
+            nextEmergencyRefresh = Time.unscaledTime + .5f;
+            CityEmergencyHud.Refresh(emergencyPanel);
+        }
+        if (selected != null && selectedObject != null)
+            root.Q("BuildingPopUp").style.display = emergencyOpen || resourcesOpen ? DisplayStyle.None : DisplayStyle.Flex;
+        var facilityPanel = root.Q("FacilityPanel");
+        facilityPanel.style.display = selectedFacility != null && !emergencyOpen && !resourcesOpen ? DisplayStyle.Flex : DisplayStyle.None;
+        if (selectedFacility != null) UpdateFacility();
         if (selectedCitizen != null)
-            citizenStatus.text = selectedCitizen.CitizenName + " | " + selectedCitizen.Role + "\nMaison : " + (selectedCitizen.Home != null ? selectedCitizen.Home.name : "aucune") + " | " + selectedCitizen.Activity;
+        {
+            citizenStatus.text = selectedCitizen.CitizenName + " | " + selectedCitizen.Role + "\nHome: " + (selectedCitizen.Home != null ? selectedCitizen.Home.name : "none") + " | " + selectedCitizen.Activity;
+            citizenStatus.style.display = emergencyOpen || resourcesOpen ? DisplayStyle.None : DisplayStyle.Flex;
+        }
         else if (citizenStatus != null) citizenStatus.style.display = DisplayStyle.None;
         Set("PopulationValue", p.GetPopulation.ToString());
         Set("ElectricityValue", p.GetElectricityUsed + " / " + p.GetElectricity);
@@ -242,18 +274,22 @@ public class JackCityUI : MonoBehaviour
         Set("ResearchPoints", p.GetResearchPoints().ToString("F0"));
         var speedButton = root.Q<Button>("SpeedButton");
         if (speedButton != null) speedButton.text = Time.timeScale == 0f ? "Pause" : (Time.timeScale > 1f ? "2x" : "1x");
+        selectionHighlight.Select(selectedObject != null ? selectedObject.GetComponent<CityStructure>() : selectedFacility);
         UpdateBuildingHover();
         if (selected != null && selectedObject != null) UpdateSelectedBuilding();
         else if (selected != null) { selected = null; root.Q("BuildingPopUp").style.display = DisplayStyle.None; if (neighborhoodStatus != null) neighborhoodStatus.style.display = DisplayStyle.None; }
         if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame || Camera.main == null) return;
+        if (IsPointerOverHud || CityFireEvent.IsPointerOverPanel) return;
         var pos = Mouse.current.position.ReadValue();
-        if (pos.y < 160 || (selectedObject != null && pos.x > Screen.width - 300 && pos.y > Screen.height - 420)) return;
         if (Physics.Raycast(Camera.main.ScreenPointToRay(pos), out RaycastHit hit))
         {
             var citizen = hit.collider.GetComponentInParent<DemoResident>();
             if (citizen != null)
             {
                 selectedCitizen = citizen;
+                CloseBuilding();
+                resourcesOpen = false;
+                CityFireEvent.ClosePanel();
                 citizenStatus.style.display = DisplayStyle.Flex;
                 return;
             }
@@ -265,11 +301,68 @@ public class JackCityUI : MonoBehaviour
             if (target == null) return;
             selected = target.GetComponent<IBuilding>();
             selectedObject = selected != null ? target.gameObject : null;
-            if (selected != null) ShowBuilding();
+            resourcesOpen = false; CityFireEvent.ClosePanel();
+            if (selected != null) { selectedFacility = null; ShowBuilding(); }
+            else { root.Q("BuildingPopUp").style.display = DisplayStyle.None; selectedFacility = target; UpdateFacility(); }
         }
     }
 
     private void Set(string name, string value) { var label = root.Q<Label>(name); if (label != null) label.text = value; }
+
+    // Only elements explicitly marked as HUD surfaces consume world clicks.
+    public static bool IsPointerOverHud
+    {
+        get
+        {
+            if (instance == null || instance.root == null || instance.root.panel == null || Mouse.current == null) return false;
+            Vector2 mouse = Mouse.current.position.ReadValue();
+            Vector2 point = RuntimePanelUtils.ScreenToPanel(instance.root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
+            for (VisualElement hit = instance.root.panel.Pick(point); hit != null; hit = hit.parent)
+                if (hit.ClassListContains("hud-block")) return true;
+            return false;
+        }
+    }
+    public static bool IsIntegratedHudActive => instance != null;
+    public static void ToggleConstructionHotkey() { if (instance != null && instance.root != null) instance.ShowSection(0); }
+
+    private void BindOverlay(string name, CityNeedsOverlay.Layer layer)
+    {
+        root.Q<Button>(name).clicked += () =>
+        {
+            if (stationPreview) CancelStation();
+            overlay.SetLayer(layer); UpdateOverlayButtons();
+        };
+        UpdateOverlayButtons();
+    }
+    private void UpdateOverlayButtons()
+    {
+        if (root == null || overlay == null) return;
+        string[] names = { "OverlayOff", "OverlayFire", "OverlayPower", "OverlayWater", "OverlayCondition", "OverlayRisk" };
+        for (int i = 0; i < names.Length; i++) root.Q<Button>(names[i])?.EnableInClassList("overlay-active", (int)overlay.Current == i);
+    }
+    private void BeginStationPreview()
+    {
+        var demo = CityLifeDemo.Instance;
+        if (demo == null || !demo.TryFindStationSite(out stationSite))
+        { stationMessage = "No valid fire station site is available."; return; }
+        FindAnyObjectByType<BuildingManager>()?.ResetDefaultBuilding();
+        CloseBuilding(); selectedCitizen = null; resourcesOpen = false; CityFireEvent.ClosePanel();
+        previousOverlay = overlay.Current;
+        stationPreview = true; stationMessage = "";
+        overlay.PreviewStation(stationSite); UpdateOverlayButtons();
+        FindAnyObjectByType<TownCameraController>()?.FocusOnGround(stationSite);
+    }
+    private void CancelStation()
+    {
+        if (!stationPreview) return;
+        stationPreview = false; overlay.CancelPreview(); overlay.SetLayer(previousOverlay); UpdateOverlayButtons();
+    }
+    private void ConfirmStation()
+    {
+        if (!stationPreview || CityLifeDemo.Instance == null) return;
+        if (CityLifeDemo.Instance.BuildStationAt(stationSite)) { stationMessage = ""; CancelStation(); }
+        else stationMessage = CityLifeDemo.Instance.Notice;
+    }
 
     // The action menus share the same panel and toggle behavior as the building categories.
     private ScrollView OpenSection(int value)
@@ -278,7 +371,6 @@ public class JackCityUI : MonoBehaviour
         section = value;
         var container = root.Q<ScrollView>("BuildingsContainer");
         container.Clear();
-        container.style.translate = new Translate(0, -120);
         container.style.display = showCards ? DisplayStyle.Flex : DisplayStyle.None;
         return container;
     }
@@ -294,7 +386,9 @@ public class JackCityUI : MonoBehaviour
             AddAction(container, "Launch bomb", () => CityLegacyEvents.Instance?.LaunchBomb());
         else
         {
-            AddAction(container, "Caserne\n5 bois + $150", () => CityLifeDemo.Instance?.BuildStation());
+            AddAction(container, "Fire station\n5 wood + $150", BeginStationPreview);
+            AddAction(container, "Shelter\n5 wood + $200", () => CityLifeDemo.Instance?.BuildPreparednessFacility(true));
+            AddAction(container, "Backup power\n5 wood + $200", () => CityLifeDemo.Instance?.BuildPreparednessFacility(false));
             AddAction(container, "Fire", () => CityFireEvent.Instance?.StartFireEvent());
             AddAction(container, "Blackout", () => FindAnyObjectByType<CityPowerOutage>()?.TriggerOutage());
             AddAction(container, "Raid", () => CityLegacyEvents.Instance?.StartRaid());
@@ -314,12 +408,7 @@ public class JackCityUI : MonoBehaviour
             showCards = false;
         }) { text = label, tooltip = label };
         button.AddToClassList("bar-tile");
-        button.style.width = 96;
-        button.style.height = 80;
-        button.style.fontSize = 16;
-        button.style.color = Color.white;
-        button.style.unityTextAlign = TextAnchor.MiddleCenter;
-        button.style.whiteSpace = WhiteSpace.Normal;
+        button.AddToClassList("hud-build-card");
         container.Add(button);
     }
 
@@ -342,10 +431,10 @@ public class JackCityUI : MonoBehaviour
             if (building == null) continue;
             IBuildingSO so = building.GetBuildingSO();
             if (so == null || Category(so) != section || !IsUnlocked(so)) continue;
-            var button = new Button(() => { construction.SelectCard(card); container.style.display = DisplayStyle.None; showCards = false; }) { text = so.GetIcon() == null ? card.name : "" };
+            var button = new Button(() => { if (stationPreview) CancelStation(); construction.SelectCard(card); container.style.display = DisplayStyle.None; showCards = false; }) { text = so.GetIcon() == null ? card.name : "" };
             if (so.GetIcon() != null) button.style.backgroundImage = new StyleBackground(so.GetIcon());
-            button.style.width = 80; button.style.height = 80;
-            button.tooltip = so.GetBuildingName() + " — $" + building.GetPrice();
+            button.AddToClassList("hud-build-card");
+            button.tooltip = so.GetBuildingName() + ": $" + building.GetPrice();
             button.RegisterCallback<MouseEnterEvent>(_ => ShowDescription(so));
             button.RegisterCallback<MouseLeaveEvent>(_ => root.Q("BuildingInfo").style.display = DisplayStyle.None);
             container.Add(button);
@@ -372,8 +461,6 @@ public class JackCityUI : MonoBehaviour
     {
         var info = root.Q("BuildingInfo");
         info.style.display = DisplayStyle.Flex;
-        info.style.translate = new Translate(0, -460);
-        info.style.scale = new Scale(Vector2.one);
         Set("BuildingName", so.GetBuildingName());
         Set("BuildingDescription", so.GetDescription());
         var grid = root.Q("PopUpGrid");
@@ -419,30 +506,30 @@ public class JackCityUI : MonoBehaviour
             if (selected.GetElectricityNeeded() > 0) missing.Add(selected.GetElectricityNeeded() + " electricity");
             if (selected.GetWorkersNeeded() > 0) missing.Add(selected.GetWorkersNeeded() + " workers");
             if (selected is House house && house.GetWaterNeeded() > 0) missing.Add(house.GetWaterNeeded() + " water");
-            status = missing.Count > 0 ? "Manque : " + string.Join(", ", missing) : "Inactif (panne ou bâtiment indisponible)";
+            status = missing.Count > 0 ? "Needs: " + string.Join(", ", missing) : "Inactive (outage or unavailable building)";
         }
         float partialIncome = PlayerInfo.Instance.GetBuildingIncome(selected);
         if (!selected.IsActive() && partialIncome > 0f)
         {
             bool basic = selected is Business b && (b.GetWorkerPopulation() == 0 || (b.PowerDemand > 0 && b.GetElectricityReceived() == 0));
-            status += basic ? $" | Activité autonome : ${partialIncome:F2}/s" : $" | Revenu partiel : ${partialIncome:F2}/s";
+            status += basic ? $" | Base income: ${partialIncome:F2}/s" : $" | Partial income: ${partialIncome:F2}/s";
         }
         if (selected is Business)
         {
             float cost = PlayerInfo.Instance.GetBuildingUpkeep(selected);
-            status += $"\nBrut ${partialIncome:F2}/s − entretien ${cost:F2}/s = net ${partialIncome - cost:F2}/s";
+            status += $"\nGross ${partialIncome:F2}/s − upkeep ${cost:F2}/s = net ${partialIncome - cost:F2}/s";
         }
-        if (selected is House residence) status += $" | Résidents {residence.Residents} / {residence.Capacity} | Satisfaction ville {PlayerInfo.Instance.Satisfaction * 100f:F0}%";
+        if (selected is House residence) status += $" | Residents {residence.Residents} / {residence.Capacity} | City satisfaction {PlayerInfo.Instance.Satisfaction * 100f:F0}%";
         if (neighborhoodStatus != null)
         {
             neighborhoodStatus.style.display = selected is House ? DisplayStyle.Flex : DisplayStyle.None;
             if (selected is House neighborhoodHouse)
             {
                 var needs = PlayerInfo.Instance.GetNeighborhoodNeeds(neighborhoodHouse);
-                neighborhoodStatus.text = $"QUARTIER (rayon 60) · {needs.Score * 100f:F0}%\n" +
-                    $"Logements : {needs.Residents}/{needs.Capacity} · Postes : {needs.Jobs}\n" +
-                    $"Eau : {needs.SuppliedWater}/{needs.Houses} maisons · Électricité : {needs.SuppliedPower}/{needs.Houses}\n" +
-                    "Sécurité : " + (needs.Danger ? "danger dans la zone" : needs.EmergencyCoverage ? "caserne proche" : "aucune caserne proche");
+                neighborhoodStatus.text = $"NEIGHBORHOOD (range 60) · {needs.Score * 100f:F0}%\n" +
+                    $"Residents: {needs.Residents}/{needs.Capacity} · Jobs: {needs.Jobs}\n" +
+                    $"Water: {needs.SuppliedWater}/{needs.Houses} homes · Power: {needs.SuppliedPower}/{needs.Houses}\n" +
+                    "Safety: " + (needs.Danger ? "! active danger" : needs.EmergencyCoverage ? "fire station nearby" : "! no nearby fire station");
             }
         }
         if (condition != null) status += $" | Condition {condition.Condition * 100f:F0}%";
@@ -457,17 +544,25 @@ public class JackCityUI : MonoBehaviour
         }
         int repairCost = Mathf.Max(25, Mathf.CeilToInt(selected.GetPrice() * 0.1f));
         repairButton.text = "Repair ($" + repairCost + ")";
-        repairButton.SetEnabled(condition != null && condition.IsDamaged && !inProgress &&
-            (condition.Owner == null || condition.Owner == PlayerInfo.Instance) && PlayerInfo.Instance.GetMoney >= repairCost);
+        string repairBlock = condition == null ? "This building cannot be repaired." : !condition.IsDamaged ? "No repairs needed." :
+            inProgress ? "Wait for the current operation." : condition.Owner != null && condition.Owner != PlayerInfo.Instance ? "This building belongs to another city." :
+            PlayerInfo.Instance.GetMoney < repairCost ? $"Need ${repairCost}." : "";
+        repairButton.SetEnabled(repairBlock.Length == 0);
+        repairReason.text = repairBlock.Length > 0 ? "! " + repairBlock : "";
+        repairReason.style.display = repairBlock.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         if (upgradeButton != null)
         {
             bool supported = selected is House || selected is Business || selected is HutStation;
             upgradeButton.style.display = supported ? DisplayStyle.Flex : DisplayStyle.None;
-            string effect = selected is House ? "capacité ×2" : selected is Business ? "revenus +50 %" : "livraison ×2";
-            upgradeButton.text = condition != null && condition.Level > 1 ? "Niveau maximal" : "Améliorer : $100, 3 bois, 5 recherche, 5 habitants — " + effect;
-            upgradeButton.SetEnabled(condition != null && condition.CanUpgrade &&
-                PlayerInfo.Instance.GetPopulation >= 5 && PlayerInfo.Instance.GetMoney >= 100 &&
-                PlayerInfo.Instance.GetWood >= 3 && PlayerInfo.Instance.GetResearchPoints() >= 5);
+            string effect = selected is House ? "capacity ×2" : selected is Business ? "income +50%" : "delivery ×2";
+            upgradeButton.text = condition != null && condition.Level > 1 ? "Maximum level" : "Upgrade: $100, 3 wood, 5 research, 5 residents. " + effect;
+            string upgradeBlock = condition == null ? "This building cannot be upgraded." : condition.Level > 1 ? "Maximum level reached." :
+                inProgress ? "Wait for the current operation." : condition.IsDamaged ? "Repair the building first." :
+                PlayerInfo.Instance.GetPopulation < 5 ? "Need 5 residents." : PlayerInfo.Instance.GetMoney < 100 ? "Need $100." :
+                PlayerInfo.Instance.GetWood < 3 ? "Need 3 wood." : PlayerInfo.Instance.GetResearchPoints() < 5 ? "Need 5 research points." : "";
+            upgradeButton.SetEnabled(condition != null && condition.CanUpgrade && upgradeBlock.Length == 0);
+            upgradeReason.text = upgradeBlock.Length > 0 ? "! " + upgradeBlock : "";
+            upgradeReason.style.display = supported && upgradeBlock.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             if (condition != null) Set("LevelText", condition.Level.ToString());
         }
         int supplied = selected.GetElectricityReceived();
@@ -497,12 +592,13 @@ public class JackCityUI : MonoBehaviour
         {
             nextHoverCheck = Time.unscaledTime + 0.12f;
             hoverTooltip.style.display = DisplayStyle.None;
-            if (pos.y < 160f || CityFireEvent.IsPointerOverPanel || CityConstruction.IsPointerOverPanel ||
-                IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard ||
-                (selectedObject != null && pos.x > Screen.width - 340f && pos.y > Screen.height * 0.2f)) return;
+            selectionHighlight.Hover(null);
+            if (IsPointerOverHud || CityFireEvent.IsPointerOverPanel || CityConstruction.IsPointerOverPanel ||
+                IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard) return;
             if (Physics.Raycast(Camera.main.ScreenPointToRay(pos), out RaycastHit hit))
             {
                 var structure = hit.collider.GetComponentInParent<CityStructure>();
+                selectionHighlight.Hover(structure);
                 var building = structure != null ? structure.GetComponent<IBuilding>() : null;
                 if (building != null)
                 {
@@ -536,8 +632,33 @@ public class JackCityUI : MonoBehaviour
     {
         selected = null;
         selectedObject = null;
+        selectedFacility = null;
         root.Q("BuildingPopUp").style.display = DisplayStyle.None;
+        root.Q("FacilityPanel").style.display = DisplayStyle.None;
         if (neighborhoodStatus != null) neighborhoodStatus.style.display = DisplayStyle.None;
+    }
+
+    private void UpdateFacility()
+    {
+        if (selectedFacility == null) return;
+        var facility = selectedFacility.GetComponent<CityPreparednessFacility>();
+        string coverage = facility != null ? (facility.IsShelter ? "Storm shelter" : "Backup power") + " · range 45" :
+            CityLifeDemo.Instance != null && CityLifeDemo.Instance.IsStation(selectedFacility) ? "Fire station · range 60" : selectedFacility.District;
+        string state = selectedFacility.IsDestroyed ? "Destroyed" : selectedFacility.IsUnderConstruction ? "Construction " + Mathf.RoundToInt(selectedFacility.OperationProgress * 100f) + "%" :
+            selectedFacility.IsRepairing ? "Repair " + Mathf.RoundToInt(selectedFacility.OperationProgress * 100f) + "%" : "Available";
+        Set("FacilityTitle", facility != null ? (facility.IsShelter ? "Storm shelter" : "Backup generator") :
+            CityLifeDemo.Instance != null && CityLifeDemo.Instance.IsStation(selectedFacility) ? "Fire station" : selectedFacility.name);
+        Set("FacilityDetails", coverage + "\n" + state + " · condition " + Mathf.RoundToInt(selectedFacility.Condition * 100f) + "%");
+        string reason = selectedFacility.IsDestroyed ? "Use the emergency center to rebuild destroyed buildings." :
+            !selectedFacility.IsDamaged ? "No repairs needed." : selectedFacility.IsRepairing || selectedFacility.IsUnderConstruction ? "Wait for the current operation." :
+            PlayerInfo.Instance.GetMoney < 50f ? "Need $50." : "";
+        root.Q<Button>("FacilityRepair").SetEnabled(reason.Length == 0);
+        Set("FacilityRepairReason", reason.Length > 0 ? "! " + reason : "");
+    }
+    private void RepairFacility()
+    {
+        if (selectedFacility == null || selectedFacility.IsDestroyed || !selectedFacility.IsDamaged || selectedFacility.IsRepairing || selectedFacility.IsUnderConstruction) return;
+        if (PlayerInfo.Instance.TrySpend(50f) && !selectedFacility.BeginRepair(6f)) PlayerInfo.Instance.AddMoney(50f);
     }
 
     private void SellSelected()

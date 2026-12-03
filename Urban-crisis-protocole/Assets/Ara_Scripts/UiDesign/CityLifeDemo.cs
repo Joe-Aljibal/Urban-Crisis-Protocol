@@ -10,16 +10,18 @@ public class CityLifeDemo : MonoBehaviour
     private readonly List<CityStructure> stations = new List<CityStructure>();
     private readonly List<DemoResident> residents = new List<DemoResident>();
     private float refresh;
-    private bool populationReward, deliveryReward, stationReward, fireReward;
     private int deliveredWood;
     public bool FireContained { get; private set; }
-    public string Notice { get; private set; } = "";
-    public int StationCount => stations.FindAll(s => s != null && !s.IsDestroyed && !s.IsUnderConstruction).Count;
+    private string notice = "";
+    private float noticeUntil;
+    public string Notice
+    {
+        get => Time.unscaledTime <= noticeUntil ? notice : "";
+        private set { notice = value; noticeUntil = Time.unscaledTime + 8f; }
+    }
+    public int StationCount => stations.FindAll(s => s != null && !s.IsDestroyed && !s.IsUnderConstruction && !s.IsRepairing).Count;
     public int VisibleResidents => residents.Count;
-    public string Objective => !populationReward ? "Accueillir 1 habitant — récompense : 2 bois" :
-        !deliveryReward ? "Livrer du bois depuis une scierie — récompense : 2 bois" :
-        !stationReward ? "Construire une caserne — récompense : 5 recherche" :
-        !fireReward ? "Maîtriser un incendie — récompense : 100 $" : "Missions de démonstration terminées";
+    public string Objective => CityScenario.Instance != null ? CityScenario.Instance.Objective : "Build a house to begin.";
 
     private void Awake() { Instance = this; }
     private void OnDestroy() { if (Instance == this) Instance = null; }
@@ -29,21 +31,78 @@ public class CityLifeDemo : MonoBehaviour
     {
         return stations.Find(s => s != null && !s.IsDestroyed && !s.IsUnderConstruction && !s.IsRepairing);
     }
+    public bool IsStation(CityStructure structure) => structure != null && stations.Contains(structure);
+    public CityStructure RestoreFacility(CityBuildingSave saved, CityData city)
+    {
+        var obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        bool station = saved.kind == "station", shelter = saved.kind == "shelter";
+        obj.name = station ? "Fire station" : shelter ? "Emergency shelter" : "Backup generator";
+        obj.transform.SetPositionAndRotation(saved.position, saved.rotation); obj.transform.localScale = saved.scale;
+        var structure = obj.AddComponent<CityStructure>();
+        structure.Configure("Emergency services", station ? new Color(.7f, .15f, .12f) : shelter ? new Color(.12f, .4f, .65f) : new Color(.85f, .65f, .12f));
+        if (station) stations.Add(structure); else obj.AddComponent<CityPreparednessFacility>().Configure(shelter);
+        obj.AddComponent<CitySaveIdentity>().Configure(null, saved.kind, city, null);
+        structure.RestoreSave(saved, city);
+        return structure;
+    }
     public bool HasCoverage(Vector3 position, float radius = 60f) => stations.Exists(s => s != null &&
         !s.IsDestroyed && !s.IsUnderConstruction && !s.IsRepairing && (s.transform.position - position).sqrMagnitude <= radius * radius);
+    public const float StationCoverageRadius = 60f;
+
+    public bool BuildPreparednessFacility(bool shelter)
+    {
+        CityData city = PlayerInfo.Instance;
+        const int wood = 5, cost = 200;
+        if (city.GetWood < wood || city.GetMoney < cost)
+        { Notice = "This facility needs 5 wood and $200."; return false; }
+        var surface = FindAnyObjectByType<CityBuildSurface>();
+        if (surface == null) { Notice = "The construction area is unavailable."; return false; }
+        Vector3 center = surface.Bounds.center;
+        House home = FindAnyObjectByType<House>();
+        if (home != null) center = home.transform.position;
+        Vector3 site = default;
+        bool found = false;
+        for (int ring = 1; ring <= 12 && !found; ring++)
+            for (int z = -ring; z <= ring && !found; z++)
+                for (int x = -ring; x <= ring && !found; x++)
+                {
+                    if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) != ring) continue;
+                    Vector3 candidate = center + new Vector3(x * 5f, 0f, z * 5f);
+                    if (surface.Validate(new[] { candidate }, 4f, out float height, out _))
+                    { site = new Vector3(candidate.x, height, candidate.z); found = true; }
+                }
+        if (!found) { Notice = "No open site for this facility."; return false; }
+        if (!city.TrySpend(cost)) return false;
+        city.AddWood(-wood);
+        GameObject building = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        building.name = shelter ? "Emergency shelter" : "Backup generator";
+        building.transform.position = site + Vector3.up * 1.5f;
+        building.transform.localScale = new Vector3(4f, 3f, 4f);
+        var structure = building.AddComponent<CityStructure>();
+        structure.Configure("Emergency services", shelter ? new Color(.12f, .4f, .65f) : new Color(.85f, .65f, .12f));
+        structure.BeginConstruction(city, 5f);
+        building.AddComponent<CityPreparednessFacility>().Configure(shelter);
+        building.AddComponent<CitySaveIdentity>().Configure(null, shelter ? "shelter" : "generator", city, null);
+        Notice = (shelter ? "Shelter" : "Backup generator") + " under construction (5 seconds).";
+        return true;
+    }
 
     public bool BuildStation()
     {
-        CityData city = PlayerInfo.Instance;
-        if (city.GetWood < StationWoodCost || city.GetMoney < StationMoneyCost)
-        { Notice = "Caserne : 5 bois et 150 $ nécessaires."; return false; }
+        if (!TryFindStationSite(out Vector3 site)) { Notice = "No open site for a fire station."; return false; }
+        return BuildStationAt(site);
+    }
+
+    public bool TryFindStationSite(out Vector3 site)
+    {
+        site = default;
         var surface = FindAnyObjectByType<CityBuildSurface>();
-        if (surface == null) { Notice = "Terrain de construction indisponible."; return false; }
+        if (surface == null) return false;
         // Use the same ground and obstacle checks as the regular building placement.
         Vector3 center = surface.Bounds.center;
         House home = FindAnyObjectByType<House>();
         if (home != null) center = home.transform.position;
-        bool found = false; Vector3 site = default;
+        bool found = false;
         for (int ring = 1; ring <= 12 && !found; ring++)
             for (int z = -ring; z <= ring && !found; z++)
                 for (int x = -ring; x <= ring && !found; x++)
@@ -53,18 +112,30 @@ public class CityLifeDemo : MonoBehaviour
                     if (surface.Validate(new[] { candidate }, 4f, out float height, out _))
                     { site = new Vector3(candidate.x, height, candidate.z); found = true; }
                 }
-        if (!found) { Notice = "Aucun emplacement libre pour la caserne."; return false; }
+        return found;
+    }
+
+    public bool BuildStationAt(Vector3 site)
+    {
+        CityData city = PlayerInfo.Instance;
+        if (city.GetWood < StationWoodCost || city.GetMoney < StationMoneyCost)
+        { Notice = "A fire station needs 5 wood and $150."; return false; }
+        var surface = FindAnyObjectByType<CityBuildSurface>();
+        if (surface == null || !surface.Validate(new[] { site }, 4f, out float height, out _))
+        { Notice = "The station site is blocked; choose another site."; return false; }
+        site.y = height;
         if (!city.TrySpend(StationMoneyCost)) return false;
         city.AddWood(-StationWoodCost);
         GameObject building = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        building.name = "Caserne de pompiers";
+        building.name = "Fire station";
         building.transform.position = site + Vector3.up * 1.5f;
         building.transform.localScale = new Vector3(4f, 3f, 4f);
         var structure = building.AddComponent<CityStructure>();
         structure.Configure("Emergency services", new Color(.7f, .15f, .12f));
         structure.BeginConstruction(city, 5f);
+        building.AddComponent<CitySaveIdentity>().Configure(null, "station", city, null);
         stations.Add(structure);
-        Notice = "Caserne en construction (5 secondes).";
+        Notice = "Fire station under construction (5 seconds).";
         return true;
     }
 
@@ -85,14 +156,6 @@ public class CityLifeDemo : MonoBehaviour
         if (refresh > 0f) return;
         refresh = 1f;
         CityData city = PlayerInfo.Instance;
-        if (!populationReward && city.GetPopulation > 0)
-        { populationReward = true; city.AddWood(2); Notice = "Mission terminée : +2 bois."; }
-        if (!deliveryReward && deliveredWood > 0)
-        { deliveryReward = true; city.AddWood(2); Notice = "Mission terminée : +2 bois."; }
-        if (!stationReward && StationCount > 0)
-        { stationReward = true; city.AddResearchPoints(5); Notice = "Mission terminée : +5 recherche."; }
-        if (!fireReward && FireContained)
-        { fireReward = true; city.AddMoney(100); Notice = "Mission terminée : +100 $."; }
         SyncResidents(city);
         int count = 0;
         foreach (var building in CityStructure.All)
@@ -120,7 +183,7 @@ public class CityLifeDemo : MonoBehaviour
             while (count++ < limit && residents.Count < desired)
             {
                 var person = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                person.name = "Habitant " + (residents.Count + 1);
+                person.name = "Resident " + (residents.Count + 1);
                 person.transform.localScale = new Vector3(.9f, 1.2f, .9f);
                 var resident = person.AddComponent<DemoResident>();
                 resident.Initialize(home, person.name);
@@ -189,9 +252,10 @@ public class DemoResident : MonoBehaviour
     public HutStation Workstation { get; private set; }
     public Business BusinessJob { get; private set; }
     public string CitizenName { get; private set; }
-    public string Activity { get; private set; } = "À la maison";
-    public string Role => Workstation != null ? "Récolteur" : BusinessJob != null ? "Employé de commerce" : "Habitant";
+    public string Activity { get; private set; } = "At home";
+    public string Role => Workstation != null ? "Collector" : BusinessJob != null ? "Shop worker" : "Resident";
     public bool HasCargo => cargoAmount > 0;
+    public CityDeliverySave PendingDelivery => cargoAmount > 0 ? new CityDeliverySave { owner = "PLAYER", type = cargoType, amount = cargoAmount, rewardExtraction = true } : null;
     private Routine routine;
     private StaticResource resource;
     private ResourceType cargoType;
@@ -245,7 +309,7 @@ public class DemoResident : MonoBehaviour
         if (cargoAmount == 0) resource = null;
         Workstation = station;
         if (station != null) BusinessJob = null;
-        if (cargoAmount > 0) { routine = Routine.ToDepot; Activity = "Transport vers un dépôt"; }
+        if (cargoAmount > 0) { routine = Routine.ToDepot; Activity = "Taking cargo to a depot"; }
         else PlanNext();
     }
 
@@ -290,20 +354,20 @@ public class DemoResident : MonoBehaviour
         visitingShop = false; insideShop = false;
         indoors = false; if (body != null) body.enabled = true;
         if (cargoAmount > 0)
-        { routine = Routine.ToDepot; Activity = "Transport vers le dépôt"; return; }
+        { routine = Routine.ToDepot; Activity = "Taking cargo to the depot"; return; }
         if (Night)
-        { routine = Routine.Home; destination = At(Home.transform); Activity = "Retour à la maison"; return; }
+        { routine = Routine.Home; destination = At(Home.transform); Activity = "Going home"; return; }
         if (StationReady)
-        { routine = Routine.ToWork; destination = At(Workstation.transform); Activity = "En route vers la station"; return; }
+        { routine = Routine.ToWork; destination = At(Workstation.transform); Activity = "Going to the station"; return; }
         if (BusinessJob != null && BusinessJob.CanEmployVisibleWorker)
-        { routine = Routine.ToWork; destination = At(BusinessJob.transform); Activity = "En route vers le commerce"; return; }
+        { routine = Routine.ToWork; destination = At(BusinessJob.transform); Activity = "Going to work"; return; }
         routine = Routine.Leisure;
         var shops = FindObjectsByType<Business>(FindObjectsSortMode.None);
         Business shop = null;
         foreach (var candidate in shops)
             if (candidate != null && candidate.IsActive() && !CityHazards.TryGetDanger(candidate.transform.position, out _)) { shop = candidate; break; }
-        if (shop != null && Random.value < .5f) { visitingShop = true; destination = At(shop.transform); Activity = "Visite d'un commerce"; }
-        else { destination = At(Home.transform) + new Vector3(Random.Range(-7f, 7f), 0f, Random.Range(-7f, 7f)); Activity = "Promenade"; }
+        if (shop != null && Random.value < .5f) { visitingShop = true; destination = At(shop.transform); Activity = "Visiting a shop"; }
+        else { destination = At(Home.transform) + new Vector3(Random.Range(-7f, 7f), 0f, Random.Range(-7f, 7f)); Activity = "Walking"; }
     }
 
     private void ReleaseReservation()
@@ -321,7 +385,18 @@ public class DemoResident : MonoBehaviour
         if (danger || (homeCondition != null && homeCondition.IsDestroyed))
         {
             ReleaseReservation(); indoors = false; body.enabled = true; evacuated = true;
-            routine = Routine.Evacuating; Activity = "Évacuation";
+            var disaster = CityDisasterEvent.Instance;
+            var shelter = disaster != null && disaster.IsStorm && disaster.TryGetDanger(transform.position, out _)
+                ? CityPreparednessFacility.Find(transform.position, true) : null;
+            if (shelter != null)
+            {
+                Vector3 refuge = shelter.transform.position; refuge.y = transform.position.y;
+                transform.position = Vector3.MoveTowards(transform.position, refuge, 4f * Time.deltaTime);
+                routine = Routine.Evacuating;
+                Activity = (transform.position - refuge).sqrMagnitude < 2f ? "Sheltering" : "Going to shelter";
+                return;
+            }
+            routine = Routine.Evacuating; Activity = "Evacuating";
             Vector3 away = transform.position - (danger ? center : Home.transform.position); away.y = 0f;
             if (away.sqrMagnitude < .01f) away = Vector3.forward;
             transform.position += away.normalized * (4f * Time.deltaTime);
@@ -342,8 +417,8 @@ public class DemoResident : MonoBehaviour
         {
             if (!StationReady) { PlanNext(); return; }
             resource = Workstation.ReserveResource();
-            if (resource == null) { Activity = "Recherche de ressources"; wait = 3f; return; }
-            routine = Routine.ToResource; destination = At(resource.transform); Activity = "Vers la ressource";
+            if (resource == null) { Activity = "Looking for resources"; wait = 3f; return; }
+            routine = Routine.ToResource; destination = At(resource.transform); Activity = "Going to a resource";
         }
         if (routine == Routine.Harvest)
         {
@@ -353,18 +428,18 @@ public class DemoResident : MonoBehaviour
             if (cargoAmount <= 0) { ReleaseReservation(); PlanNext(); return; }
             resource.Disable();
             cargo.GetComponent<Renderer>().material.color = cargoType == ResourceType.Wood ? new Color(.5f, .27f, .1f) : Color.gray;
-            cargo.SetActive(true); routine = Routine.ToDepot; Activity = "Transport vers le dépôt";
+            cargo.SetActive(true); routine = Routine.ToDepot; Activity = "Taking cargo to the depot";
         }
         if (routine == Routine.ToResource && (resource == null || !resource.IsActiveResource || !StationReady))
         { ReleaseReservation(); PlanNext(); return; }
         if (routine == Routine.ToDepot)
         {
-            if (Workstation != null && !StationReady) { Activity = "Dépôt indisponible : à l'abri"; wait = 2f; return; }
+            if (Workstation != null && !StationReady) { Activity = "Depot unavailable: sheltering"; wait = 2f; return; }
             destination = Workstation != null ? At(Workstation.transform) : At(Home.transform);
         }
         Vector3 next = Vector3.MoveTowards(transform.position, destination, 4f * Time.deltaTime);
         if (CityHazards.TryGetDanger(next, out _) || CityHazards.TryGetDanger(destination, out _))
-        { Activity = "À l'abri"; wait = 2f; return; }
+        { Activity = "Sheltering"; wait = 2f; return; }
         Vector3 direction = next - transform.position;
         if (direction.sqrMagnitude > .0001f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 8f * Time.deltaTime);
         transform.position = next;
@@ -372,24 +447,24 @@ public class DemoResident : MonoBehaviour
         switch (routine)
         {
             case Routine.Home:
-                indoors = true; body.enabled = false; Activity = "À la maison"; break;
+                indoors = true; body.enabled = false; Activity = "At home"; break;
             case Routine.ToWork:
-                if (Workstation != null) { routine = Routine.FindResource; Activity = "Au travail"; wait = 1f; }
+                if (Workstation != null) { routine = Routine.FindResource; Activity = "At work"; wait = 1f; }
                 else if (BusinessJob != null && BusinessJob.CanEmployVisibleWorker)
-                { routine = Routine.Leisure; visitingShop = true; insideShop = true; body.enabled = false; Activity = "Travail au commerce"; wait = Random.Range(4f, 8f); }
+                { routine = Routine.Leisure; visitingShop = true; insideShop = true; body.enabled = false; Activity = "Working at a shop"; wait = Random.Range(4f, 8f); }
                 else PlanNext();
                 break;
             case Routine.ToResource:
-                routine = Routine.Harvest; Activity = "Récolte"; wait = 2f; break;
+                routine = Routine.Harvest; Activity = "Harvesting"; wait = 2f; break;
             case Routine.ToDepot:
                 bool delivered = Workstation != null ? Workstation.Deliver(cargoType, cargoAmount) : DeliverAtHome();
                 if (!delivered) { wait = 2f; break; }
-                cargoAmount = 0; resource = null; cargo.SetActive(false); Activity = "Ressource livrée";
+                cargoAmount = 0; resource = null; cargo.SetActive(false); Activity = "Resource delivered";
                 wait = 1f; PlanNext(); break;
             case Routine.Leisure:
                 wait = Random.Range(3f, 7f);
-                if (visitingShop) { insideShop = true; body.enabled = false; Activity = "Dans un commerce"; }
-                else { PlanNext(); Activity = "Promenade"; }
+                if (visitingShop) { insideShop = true; body.enabled = false; Activity = "Inside a shop"; }
+                else { PlanNext(); Activity = "Walking"; }
                 break;
         }
     }
@@ -407,10 +482,10 @@ public class DemoResident : MonoBehaviour
         tool.SetActive(harvesting);
         if (harvesting) tool.transform.localRotation = Quaternion.Euler(0f, 0f, 50f * Mathf.Sin(Time.time * 8f));
         string symbol = ""; Color color = Color.white;
-        if (Activity == "Évacuation" || Activity == "À l'abri") { symbol = "!"; color = Color.red; }
+        if (Activity == "Evacuating" || Activity == "Sheltering") { symbol = "!"; color = Color.red; }
         else if (!Home.HasEnoughWater()) { symbol = "H2O"; color = Color.cyan; }
         else if (!Home.HasEnoughElectricity()) { symbol = "E"; color = Color.yellow; }
-        else if (harvesting || Activity == "Au travail" || Activity == "Travail au commerce") { symbol = "W"; color = Color.green; }
+        else if (harvesting || Activity == "At work" || Activity == "Working at a shop") { symbol = "W"; color = Color.green; }
         indicator.SetActive(body.enabled && symbol.Length > 0);
         if (!indicator.activeSelf) return;
         indicatorText.text = symbol; indicatorText.color = color;

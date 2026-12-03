@@ -24,7 +24,7 @@ public class ResearchTreeUI : MonoBehaviour
     {
         root = rootElement;
         var tree = root.Q("research-tree-root");
-        unlockStatus = new Label("La recherche exige des points et une ville suffisamment peuplée.");
+        unlockStatus = new Label("Research requires points and sufficient population.");
         unlockStatus.style.position = Position.Absolute;
         unlockStatus.style.bottom = 25; unlockStatus.style.left = 25;
         unlockStatus.style.color = Color.white;
@@ -68,7 +68,7 @@ public class ResearchTreeUI : MonoBehaviour
 
         if (!CanUnlock(price))
         {
-            if (unlockStatus != null) unlockStatus.text = "Nécessite " + price + " points de recherche et " + RequiredPopulation(price) + " habitants.";
+            if (unlockStatus != null) unlockStatus.text = "Requires " + price + " research points and " + RequiredPopulation(price) + " residents.";
             return;
         }
         if (CanUnlock(price))
@@ -80,7 +80,7 @@ public class ResearchTreeUI : MonoBehaviour
             StartCoroutine(CreateBorder(button));
 
             list.Add(type);
-            if (unlockStatus != null) unlockStatus.text = type + " débloqué.";
+            if (unlockStatus != null) unlockStatus.text = type + " unlocked.";
             ResearchChanged?.Invoke();
 
             if (nextButtons != null)
@@ -111,7 +111,7 @@ public class ResearchTreeUI : MonoBehaviour
     void Bind(List<BuildingTypes> list, string buttonName, string[] nextButtons, BuildingTypes type, int price)
     {
         Button btn = root.Q<Button>(buttonName);
-        btn.tooltip = "Recherche : " + price + " points ; population requise : " + RequiredPopulation(price) + ".";
+        btn.tooltip = "Research: " + price + " points; residents required: " + RequiredPopulation(price) + ".";
         btn.clicked += () => UnlockBuilding(buttonName, list, type, price, nextButtons);
 
         if (list.Contains(type))
@@ -132,6 +132,42 @@ public class ResearchTreeUI : MonoBehaviour
     public static int RequiredPopulation(int price) => price <= 0 ? 0 : price;
     bool CanUnlock(int price) => playerInfo.GetResearchPoints() >= price &&
         (CityLifeDemo.Instance == null || playerInfo.GetPopulation >= RequiredPopulation(price));
+
+    // Restoring research changes the existing lists after this panel has bound its buttons.
+    public void RefreshFromSave()
+    {
+        if (root == null) return;
+        void Node(string name, bool unlocked, bool prerequisite)
+        {
+            var button = root.Q<Button>(name); if (button == null) return;
+            button.SetEnabled(unlocked || prerequisite);
+            StyleColor border = unlocked ? new StyleColor(Color.green) : new StyleColor(StyleKeyword.Null);
+            button.style.borderLeftColor = border; button.style.borderRightColor = border;
+            button.style.borderTopColor = border; button.style.borderBottomColor = border;
+        }
+        var h = playerInfo.housesUnlocked; var b = playerInfo.businessesUnlocked;
+        var e = playerInfo.electricityUnlocked; var w = playerInfo.waterUnlocked;
+        Node("house-1", h.Contains(BuildingTypes.SmallHouse), true);
+        Node("house-2", h.Contains(BuildingTypes.MediumHouse), h.Contains(BuildingTypes.SmallHouse));
+        Node("house-3", h.Contains(BuildingTypes.LargeHouse), h.Contains(BuildingTypes.MediumHouse));
+        Node("apartment-1", h.Contains(BuildingTypes.SmallApartment), h.Contains(BuildingTypes.SmallHouse));
+        Node("apartment-2", h.Contains(BuildingTypes.MediumApartment), h.Contains(BuildingTypes.SmallApartment));
+        Node("apartment-3", h.Contains(BuildingTypes.LargeApartment), h.Contains(BuildingTypes.MediumApartment));
+        Node("gas-station", b.Contains(BuildingTypes.GasStation), true);
+        Node("diner", b.Contains(BuildingTypes.Diner), b.Contains(BuildingTypes.GasStation));
+        Node("fast-food", b.Contains(BuildingTypes.FastFood), b.Contains(BuildingTypes.Diner));
+        Node("office", b.Contains(BuildingTypes.Office), b.Contains(BuildingTypes.FastFood));
+        Node("super-market", b.Contains(BuildingTypes.SuperMarket), b.Contains(BuildingTypes.Office));
+        Node("solar-panels", e.Contains(BuildingTypes.SolarPanels), true);
+        Node("wind-turbines", e.Contains(BuildingTypes.WindTurbine), e.Contains(BuildingTypes.SolarPanels));
+        Node("coal-power-station", e.Contains(BuildingTypes.CoalPowerStation), e.Contains(BuildingTypes.WindTurbine));
+        Node("solar-plant", e.Contains(BuildingTypes.SolarPlant), e.Contains(BuildingTypes.CoalPowerStation));
+        Node("nuclear-plant", e.Contains(BuildingTypes.NuclearPlant), e.Contains(BuildingTypes.SolarPlant));
+        Node("water-silo", w.Contains(BuildingTypes.WaterSilo), true);
+        Node("water-reservoir", w.Contains(BuildingTypes.WaterReservoir), w.Contains(BuildingTypes.WaterSilo));
+        Node("water-treatment-plant", w.Contains(BuildingTypes.WaterTreatmentPlant), w.Contains(BuildingTypes.WaterReservoir));
+        ResearchChanged?.Invoke();
+    }
 
 
 

@@ -80,7 +80,7 @@ public class PlayerController : MonoBehaviour
         int currentHeight = currentBuidlingCard.height;
 
 
-        if (Keyboard.current.sKey.wasPressedThisFrame)
+        if (Keyboard.current.sKey.wasPressedThisFrame && !Keyboard.current.leftCtrlKey.isPressed && !Keyboard.current.rightCtrlKey.isPressed)
         {
             currentSelectedBuildingClone.transform.Rotate(0, 90, 0);
             rotate = !rotate;

@@ -17,6 +17,53 @@ public class CityLegacyEvents : MonoBehaviour
     public bool IsReady => raid != null && bomb != null;
     public bool RaidRunning => raid != null && raid.IsRunning;
     public string Status => raid != null ? raid.Status : "Preparing legacy events...";
+    public Vector3 RaidLocation => activeTargets.Count > 0 && activeTargets[0] != null ? activeTargets[0].position : Vector3.zero;
+    public int RaidTargetCount => activeTargets.Count;
+    public int RaidBanditCount => raid != null ? raid.BanditCount : -1;
+    public CityRaidSave CaptureRaid(System.Func<CityStructure, int> indexOf)
+    {
+        var saved = new CityRaidSave();
+        if (raid == null) return saved;
+        raid.Capture(saved);
+        if (!saved.active) return saved;
+        foreach (var target in raid.Targets)
+        {
+            var structure = target.building != null ? target.building.GetComponent<CityStructure>() : null;
+            saved.targets.Add(new CityRaidTargetSave { building = indexOf(structure),
+                position = target.insidePoint != null ? target.insidePoint.position : Vector3.zero,
+                entrance = target.approachPoints != null && target.approachPoints.Length > 0 && target.approachPoints[0] != null ? target.approachPoints[0].position : Vector3.zero,
+                spawn = target.spawnPoint != null ? target.spawnPoint.position : Vector3.zero });
+        }
+        return saved;
+    }
+    public void RestoreRaid(CityRaidSave saved, IList<CityStructure> structures)
+    {
+        if (!saved.active) return;
+        if (raid == null || raid.BanditCount != saved.banditCount) throw new System.InvalidOperationException("Raid configuration changed.");
+        var targets = new List<BanditRaidEvent.MoneyBuilding>(); activeTargets.Clear();
+        foreach (var item in saved.targets)
+        {
+            Transform building = item.building >= 0 ? structures[item.building].transform : null;
+            Transform inside = Point("Building target", item.position, targetRoot);
+            Transform door = Point("Building entrance", item.entrance, targetRoot);
+            Transform spawn = Point("Bandit approach", item.spawn, targetRoot);
+            targets.Add(new BanditRaidEvent.MoneyBuilding { building = building, approachPoints = new[] { door }, insidePoint = inside, spawnPoint = spawn });
+            if (targets.Count <= raid.BanditCount && building != null) activeTargets.Add(building);
+        }
+        raid.Restore(saved, targets.ToArray());
+    }
+    public CityBombSave CaptureBomb()
+    {
+        var falling = FindAnyObjectByType<BombFallController>();
+        if (falling == null) return new CityBombSave();
+        if (!falling.Falling) throw new System.InvalidOperationException("Wait for the nuclear blast to finish before saving.");
+        var body = falling.GetComponent<Rigidbody>();
+        return new CityBombSave { active = true, position = falling.transform.position, rotation = falling.transform.rotation, velocity = body != null ? body.linearVelocity : Vector3.zero };
+    }
+    public void RestoreBomb(CityBombSave saved)
+    {
+        if (saved.active && (bomb == null || !bomb.RestoreFalling(saved))) throw new System.InvalidOperationException("Could not restore the falling bomb.");
+    }
 
     private void Awake() => Instance = this;
 
@@ -67,6 +114,12 @@ public class CityLegacyEvents : MonoBehaviour
         }
         raid.SetTargets(targets.ToArray());
         raid.StartRaid();
+        if (raid.IsRunning) CityEmergencyLog.Begin("raid", "Raid", RaidLocation, 12f);
+    }
+
+    private void Update()
+    {
+        if (!RaidRunning) CityEmergencyLog.End("raid", false);
     }
 
     public void LaunchBomb()
@@ -85,7 +138,9 @@ public class CityLegacyEvents : MonoBehaviour
     {
         if (!RaidRunning || PlayerInfo.Instance.getMoney < 100f) return false;
         PlayerInfo.Instance.addMoney(-100f);
+        CityEmergencyLog.Spent("raid", 100f);
         raid.StopRaid();
+        CityEmergencyLog.End("raid", true);
         return true;
     }
 
@@ -105,6 +160,7 @@ public class CityLegacyEvents : MonoBehaviour
 
     private void OnDestroy()
     {
+        CityEmergencyLog.Cancel("raid");
         if (Instance == this) Instance = null;
         if (eventRoot != null) Destroy(eventRoot.gameObject);
     }

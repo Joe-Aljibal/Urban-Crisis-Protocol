@@ -16,6 +16,7 @@ public partial class CityData
     private readonly List<IBuilding> buildings = new();
     private readonly HashSet<IBuilding> suspendedBuildings = new();
     private bool powerOutage;
+    private bool HasEmergencyPower(IBuilding building) => powerOutage && CityPreparednessFacility.HasBackup(building as Component);
     private bool DemoEconomy => CityLifeDemo.Instance != null && ReferenceEquals(this, PlayerInfo.Instance);
     private float simulationRemainder;
     public float IncomePerSecond { get; private set; }
@@ -24,7 +25,7 @@ public partial class CityData
 
     public float GetBuildingIncome(IBuilding building)
     {
-        if (powerOutage || !Available(building)) return 0f;
+        if ((powerOutage && !HasEmergencyPower(building)) || !Available(building)) return 0f;
         var component = building as Behaviour;
         if (component == null || !component.isActiveAndEnabled) return 0f;
         var structure = component.GetComponent<CityStructure>();
@@ -73,12 +74,12 @@ public partial class CityData
             {
                 result.Houses++; result.Residents += house.Residents; result.Capacity += house.Capacity;
                 if (house.HasEnoughWater()) result.SuppliedWater++;
-                if (!powerOutage && house.HasEnoughElectricity()) result.SuppliedPower++;
+                if ((!powerOutage || HasEmergencyPower(item)) && house.HasEnoughElectricity()) result.SuppliedPower++;
             }
-            else if (!powerOutage && item is Business business && (business.HasEnoughElectricity() || (DemoEconomy && business.GetElectricityReceived() > 0))) result.Jobs += business.WorkerDemand;
-            else if (!powerOutage && item is GambleBuilding gamble && gamble.HasEnoughElectricity()) result.Jobs += gamble.WorkerDemand;
-            else if (!powerOutage && item is MilitaryBase military && military.HasEnoughElectricity()) result.Jobs += military.WorkerDemand;
-            else if (!powerOutage && item is HutStation station && station.HasEnoughElectricity()) result.Jobs += station.WorkerDemand;
+            else if ((!powerOutage || HasEmergencyPower(item)) && item is Business business && (business.HasEnoughElectricity() || (DemoEconomy && business.GetElectricityReceived() > 0))) result.Jobs += business.WorkerDemand;
+            else if ((!powerOutage || HasEmergencyPower(item)) && item is GambleBuilding gamble && gamble.HasEnoughElectricity()) result.Jobs += gamble.WorkerDemand;
+            else if ((!powerOutage || HasEmergencyPower(item)) && item is MilitaryBase military && military.HasEnoughElectricity()) result.Jobs += military.WorkerDemand;
+            else if ((!powerOutage || HasEmergencyPower(item)) && item is HutStation station && station.HasEnoughElectricity()) result.Jobs += station.WorkerDemand;
         }
         return result;
     }
@@ -199,8 +200,10 @@ public partial class CityData
         foreach (var b in buildings)
             if (b is Water w)
             {
-                int supplied = Available(b) && !powerOutage ? Allocate(ref power, w.PowerDemand) : 0;
-                w.ApplySupply(supplied, Available(b) && !powerOutage);
+                bool backup = Available(b) && HasEmergencyPower(b);
+                int supplied = backup ? w.PowerDemand : Available(b) && !powerOutage ? Allocate(ref power, w.PowerDemand) : 0;
+                if (backup) electricityTotal += supplied;
+                w.ApplySupply(supplied, Available(b) && (!powerOutage || backup));
                 if (w.IsActive()) waterTotal += w.GetWaterOutput();
             }
         var powers = new Dictionary<IBuilding, int>();
@@ -208,7 +211,9 @@ public partial class CityData
         {
             if (b is Water || b is Electricity) continue;
             int demand = b is House h ? h.PowerDemand : b is Business business ? business.PowerDemand : b is GambleBuilding g ? g.PowerDemand : b is MilitaryBase m ? m.PowerDemand : b is HutStation hut ? hut.PowerDemand : 0;
-            powers[b] = Available(b) && !powerOutage ? Allocate(ref power, demand) : 0;
+            bool backup = Available(b) && HasEmergencyPower(b);
+            powers[b] = backup ? demand : Available(b) && !powerOutage ? Allocate(ref power, demand) : 0;
+            if (backup) electricityTotal += demand;
         }
         electricityUsed = electricityTotal - power;
         int water = waterTotal;
@@ -216,7 +221,7 @@ public partial class CityData
         foreach (var b in buildings)
             if (b is House h)
             {
-                bool available = Available(b) && !powerOutage;
+                bool available = Available(b) && (!powerOutage || HasEmergencyPower(b));
                 int supplied = available ? Allocate(ref water, h.WaterDemand) : 0;
                 h.ApplySupply(powers[b], supplied, Available(b), available);
                 if (Available(h))
@@ -230,7 +235,7 @@ public partial class CityData
         employablePopulation = workers;
         foreach (var b in buildings)
         {
-            bool available = Available(b) && !powerOutage;
+            bool available = Available(b) && (!powerOutage || HasEmergencyPower(b));
             if (b is Business business)
             {
                 bool supplied = powers[b] >= business.PowerDemand || (DemoEconomy && powers[b] > 0);
