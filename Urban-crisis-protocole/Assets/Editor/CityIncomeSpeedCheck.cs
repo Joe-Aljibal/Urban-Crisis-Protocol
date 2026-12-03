@@ -52,7 +52,7 @@ public static class CityIncomeSpeedCheck
                 var root = (UnityEngine.UIElements.VisualElement)typeof(JackCityUI).GetField("root", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(ui);
                 Check(root != null, "Dashboard did not initialize");
                 var population = UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Label>(root, "PopulationValue");
-                Check(population.text == PlayerInfo.Instance.GetAvailablePopulation + " / " + PlayerInfo.Instance.GetPopulation, "Population icon must show the same available/total values as the HUD");
+                Check(population.text == PlayerInfo.Instance.GetPopulation.ToString(), "Population icon must include residents who are working.");
                 Check(UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Button>(root, "SpeedButton") != null, "Speed control must be visible on the dashboard");
                 typeof(JackCityUI).GetField("selected", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(ui, station);
                 typeof(JackCityUI).GetField("selectedObject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(ui, station.gameObject);
@@ -60,7 +60,7 @@ public static class CityIncomeSpeedCheck
                 updateStatus.Invoke(ui, null);
                 var status = UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Label>(root, "BuildingStatus");
                 Check(status.text.Contains("+$75"), "Operating business must show its income");
-                station.Deactivate(0, 0); updateStatus.Invoke(ui, null); Check(status.text.Contains("Needs:"), "Inactive business must explain missing supplies"); station.Activate();
+                station.Deactivate(0, 0); updateStatus.Invoke(ui, null); Check(status.text.Contains("Manque :"), "Inactive business must explain missing supplies"); station.Activate();
                 funds = PlayerInfo.Instance.GetMoney; since = EditorApplication.timeSinceStartup; step = 2; return;
             }
             if (step == 2 && elapsed > 2.2)

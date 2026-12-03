@@ -11,6 +11,7 @@ public class ResearchTreeUI : MonoBehaviour
     PlayerInfo playerInfo = PlayerInfo.Instance;
     VisualElement root;
     bool isResearchOpen = false;
+    Label unlockStatus;
     public event Action ResearchChanged;
 
     private void Awake()
@@ -22,6 +23,14 @@ public class ResearchTreeUI : MonoBehaviour
     void ResearchPageUI(PanelRenderer renderer, VisualElement rootElement, int version)
     {
         root = rootElement;
+        var tree = root.Q("research-tree-root");
+        unlockStatus = new Label("La recherche exige des points et une ville suffisamment peuplée.");
+        unlockStatus.style.position = Position.Absolute;
+        unlockStatus.style.bottom = 25; unlockStatus.style.left = 25;
+        unlockStatus.style.color = Color.white;
+        unlockStatus.style.backgroundColor = new Color(.1f, .12f, .16f, .95f);
+        unlockStatus.style.paddingLeft = 8; unlockStatus.style.paddingRight = 8;
+        tree.Add(unlockStatus);
         root.Q<Button>("close-button").clicked += () => ToggleResearchPage();
 
         Bind(playerInfo.housesUnlocked, "house-1", new[] { "house-2", "apartment-1" }, BuildingTypes.SmallHouse, 0);
@@ -57,6 +66,11 @@ public class ResearchTreeUI : MonoBehaviour
             return;
         }
 
+        if (!CanUnlock(price))
+        {
+            if (unlockStatus != null) unlockStatus.text = "Nécessite " + price + " points de recherche et " + RequiredPopulation(price) + " habitants.";
+            return;
+        }
         if (CanUnlock(price))
         {
             Debug.Log($"Points: {playerInfo.GetResearchPoints()} Price: {price}");
@@ -66,6 +80,7 @@ public class ResearchTreeUI : MonoBehaviour
             StartCoroutine(CreateBorder(button));
 
             list.Add(type);
+            if (unlockStatus != null) unlockStatus.text = type + " débloqué.";
             ResearchChanged?.Invoke();
 
             if (nextButtons != null)
@@ -96,6 +111,7 @@ public class ResearchTreeUI : MonoBehaviour
     void Bind(List<BuildingTypes> list, string buttonName, string[] nextButtons, BuildingTypes type, int price)
     {
         Button btn = root.Q<Button>(buttonName);
+        btn.tooltip = "Recherche : " + price + " points ; population requise : " + RequiredPopulation(price) + ".";
         btn.clicked += () => UnlockBuilding(buttonName, list, type, price, nextButtons);
 
         if (list.Contains(type))
@@ -113,7 +129,9 @@ public class ResearchTreeUI : MonoBehaviour
         }
     }
 
-    bool CanUnlock(int price) => playerInfo.GetResearchPoints() >= price;
+    public static int RequiredPopulation(int price) => price <= 0 ? 0 : price;
+    bool CanUnlock(int price) => playerInfo.GetResearchPoints() >= price &&
+        (CityLifeDemo.Instance == null || playerInfo.GetPopulation >= RequiredPopulation(price));
 
 
 

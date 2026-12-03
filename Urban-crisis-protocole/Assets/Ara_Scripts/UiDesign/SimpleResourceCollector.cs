@@ -23,6 +23,8 @@ public class SimpleResourceCollector : MonoBehaviour
     private float searchTimer;
     private bool isExploiting;
     private bool isReturningHome;
+    private GameObject carriedVisual;
+    private bool demoSuppressed;
 
     public string CurrentAction { get; private set; } = "Recherche d'une ressource";
     public int DeliveredResources { get; private set; }
@@ -30,10 +32,27 @@ public class SimpleResourceCollector : MonoBehaviour
     private void Start()
     {
         homePosition = transform.position;
+        carriedVisual = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        carriedVisual.name = "Resource carried to depot";
+        carriedVisual.transform.SetParent(transform, false);
+        carriedVisual.transform.localPosition = new Vector3(0f, 1.1f, 0.55f);
+        carriedVisual.transform.localScale = new Vector3(0.55f, 0.4f, 0.7f);
+        Destroy(carriedVisual.GetComponent<Collider>());
+        carriedVisual.SetActive(false);
     }
 
     private void Update()
     {
+        bool suppress = town == TownType.Human && CityLifeDemo.Instance != null;
+        if (demoSuppressed != suppress)
+        {
+            demoSuppressed = suppress;
+            foreach (Renderer part in GetComponentsInChildren<Renderer>(true)) part.enabled = !suppress;
+            foreach (Collider part in GetComponentsInChildren<Collider>(true)) part.enabled = !suppress;
+            if (suppress && targetResource != null && targetResource.IsActiveResource) targetResource.IsAvailable = true;
+            if (suppress) { targetResource = null; isExploiting = false; CurrentAction = "Construisez une station et logez ses travailleurs."; }
+        }
+        if (suppress) return;
         bool unsafeArea = CityHazards.TryGetDanger(transform.position, out Vector3 dangerCenter);
         if (unsafeArea)
         {
@@ -166,6 +185,11 @@ public class SimpleResourceCollector : MonoBehaviour
             return;
 
         carriedResourceType = targetResource.ResourceType;
+        if (carriedVisual != null)
+        {
+            carriedVisual.GetComponent<Renderer>().material.color = carriedResourceType == ResourceType.Wood ? new Color(.5f, .27f, .1f) : Color.gray;
+            carriedVisual.SetActive(true);
+        }
         exploitedThisRound.Add(targetResource);
         targetResource.Disable();
         if (town == TownType.Human) PlayerInfo.Instance.rewardExtraction(resourceAmount);
@@ -181,6 +205,7 @@ public class SimpleResourceCollector : MonoBehaviour
             return;
 
         TownResourceStatistics.AddResource(town, carriedResourceType, resourceAmount);
+        if (carriedVisual != null) carriedVisual.SetActive(false);
 
         DeliveredResources += resourceAmount;
         isReturningHome = false;

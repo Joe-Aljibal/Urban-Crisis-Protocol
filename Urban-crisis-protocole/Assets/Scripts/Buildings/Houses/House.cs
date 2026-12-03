@@ -24,14 +24,22 @@ public class House : MonoBehaviour, IBuilding, ISellable, IBuildingUiData
     public void ReceiveWorkers(int value) => city.RecalculateBuildings();
     int power, water; bool active;
     private float residents;
-    public int Capacity => Mathf.Max(0, houseSO.GetPopulation());
+    public int Capacity => Mathf.Max(0, houseSO.GetPopulation() * (GetComponent<CityStructure>()?.Level ?? 1));
     public int Residents => Mathf.Clamp(Mathf.FloorToInt(residents + 0.0001f), 0, Capacity);
     public void AdvanceResidents(float seconds, float demandFactor, bool intact)
     {
         float condition = 1f;
         var structure = GetComponent<CityStructure>();
         if (structure != null) condition = structure.Condition;
-        float target = intact && active ? Capacity * demandFactor * condition : 0f;
+        float target;
+        if (CityLifeDemo.Instance != null && ReferenceEquals(city, PlayerInfo.Instance))
+        {
+            // Residents can settle before utilities exist; poor services still reduce demand.
+            float services = (HasEnoughElectricity() ? 1f : .8f) * (HasEnoughWater() ? 1f : .8f);
+            float minimumResidents = Mathf.Min(Capacity, 2) * condition;
+            target = intact && Capacity > 0 ? Mathf.Max(minimumResidents, Capacity * demandFactor * condition * services) : 0f;
+        }
+        else target = intact && active ? Capacity * demandFactor * condition : 0f;
         residents = Mathf.MoveTowards(residents, target, Mathf.Max(1f, Capacity / 10f) * seconds);
     }
     public int PowerDemand => houseSO.GetElectricityNeeded();

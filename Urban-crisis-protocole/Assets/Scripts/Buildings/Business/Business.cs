@@ -28,6 +28,8 @@ public class Business : MonoBehaviour, IBuilding, ISellable, IBuildingUiData
     public void ApplySupply(int p, int workers, bool available) { power = p; workersReceived = workers; active = available && HasEnoughElectricity() && HasEnoughWorkers(); }
     public int GetProfit() => businessSO.GetProfit();
     public int GetWorkerPopulation() => workersReceived;
+    public bool CanEmployVisibleWorker => isActiveAndEnabled && workersReceived > 0 &&
+        (active || (CityLifeDemo.Instance != null && power > 0));
     public int GetPopulation() => WorkerDemand;
     public int GetPrice() => businessSO.GetPrice();
     public IBuildingSO GetBuildingSO() => businessSO;

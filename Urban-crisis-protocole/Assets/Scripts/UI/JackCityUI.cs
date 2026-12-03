@@ -15,9 +15,14 @@ public class JackCityUI : MonoBehaviour
     private Label placementStatus;
     private Label financeStatus;
     private Label alertStatus;
+    private Label missionStatus;
+    private Label citizenStatus;
+    private Label neighborhoodStatus;
+    private DemoResident selectedCitizen;
     private CityPowerOutage outage;
     private Button placeButton;
     private Button repairButton;
+    private Button upgradeButton;
     private Label hoverTooltip;
     private Label progressText;
     private VisualElement progressTrack;
@@ -35,7 +40,11 @@ public class JackCityUI : MonoBehaviour
         research.ResearchChanged += RefreshOpenSection;
     }
 
-    private void Start() => construction = FindAnyObjectByType<CityConstruction>();
+    private void Start()
+    {
+        construction = FindAnyObjectByType<CityConstruction>();
+        if (CityLifeDemo.Instance == null) gameObject.AddComponent<CityLifeDemo>();
+    }
     private void OnDestroy()
     {
         if (panel != null) panel.UnregisterUIReloadCallback(Setup);
@@ -83,6 +92,20 @@ public class JackCityUI : MonoBehaviour
         alertStatus.style.paddingRight = 8;
         alertStatus.style.display = DisplayStyle.None;
         root.Add(alertStatus);
+        missionStatus = new Label { pickingMode = PickingMode.Ignore };
+        missionStatus.style.position = Position.Absolute;
+        missionStatus.style.top = 305; missionStatus.style.left = 20;
+        missionStatus.style.color = Color.white;
+        missionStatus.style.backgroundColor = new Color(.1f, .15f, .2f, .9f);
+        missionStatus.style.paddingLeft = 8; missionStatus.style.paddingRight = 8;
+        root.Add(missionStatus);
+        citizenStatus = new Label { pickingMode = PickingMode.Ignore };
+        citizenStatus.style.position = Position.Absolute;
+        citizenStatus.style.top = 345; citizenStatus.style.left = 20;
+        citizenStatus.style.color = Color.white;
+        citizenStatus.style.backgroundColor = new Color(.1f, .15f, .2f, .9f);
+        citizenStatus.style.display = DisplayStyle.None;
+        root.Add(citizenStatus);
         placeButton = new Button(() => FindAnyObjectByType<BuildingManager>()?.PlaceSelectedInBuildArea()) { text = "Place automatically" };
         placeButton.style.position = Position.Absolute;
         placeButton.style.top = 90;
@@ -127,6 +150,20 @@ public class JackCityUI : MonoBehaviour
         repairButton = new Button(RepairSelected) { text = "Repair", tooltip = "Repair this building over time; the cost is shown on the button." };
         repairButton.name = "RepairButton";
         popup.Insert(popup.childCount - 2, repairButton);
+        upgradeButton = new Button(UpgradeSelected) { name = "UpgradeButton", text = "Améliorer" };
+        popup.Insert(popup.childCount - 2, upgradeButton);
+        neighborhoodStatus = new Label { name = "NeighborhoodNeeds", pickingMode = PickingMode.Ignore };
+        neighborhoodStatus.style.whiteSpace = WhiteSpace.Normal;
+        neighborhoodStatus.style.color = Color.white;
+        neighborhoodStatus.style.position = Position.Absolute;
+        neighborhoodStatus.style.right = 350;
+        neighborhoodStatus.style.top = new Length(20, LengthUnit.Percent);
+        neighborhoodStatus.style.width = 280;
+        neighborhoodStatus.style.paddingLeft = 10; neighborhoodStatus.style.paddingRight = 10;
+        neighborhoodStatus.style.paddingTop = 8; neighborhoodStatus.style.paddingBottom = 8;
+        neighborhoodStatus.style.backgroundColor = new Color(.08f, .1f, .13f, .95f);
+        neighborhoodStatus.style.display = DisplayStyle.None;
+        root.Add(neighborhoodStatus);
         hoverTooltip = new Label { name = "BuildingHoverTooltip", pickingMode = PickingMode.Ignore };
         hoverTooltip.style.position = Position.Absolute;
         hoverTooltip.style.color = Color.white;
@@ -140,7 +177,7 @@ public class JackCityUI : MonoBehaviour
         var speedButton = root.Q<Button>("SpeedButton");
         if (speedButton != null) { speedButton.tooltip = "Switch between normal and double simulation speed."; speedButton.clicked += () => FindAnyObjectByType<DayNightCycle>()?.ToggleSpeed(); }
         var population = root.Q<Label>("PopulationValue");
-        if (population != null) population.tooltip = "Available residents / total residents";
+        if (population != null) population.tooltip = "Nombre total d'habitants ; les travailleurs sont inclus.";
         SetupAction("CasinoButton", "ToolbarIcons/Casino", "Casino", () => ShowActionSection(6));
         SetupAction("EventsButton", "ToolbarIcons/Events", "Events", () => ShowActionSection(7));
         SetupAction("AtomicBombButton", "ToolbarIcons/AtomicBomb", "Atomic bomb", () => ShowActionSection(8));
@@ -179,7 +216,12 @@ public class JackCityUI : MonoBehaviour
         if (financeStatus != null) financeStatus.style.top = (dashboardBottom + 8f) * uiScale;
         if (alertStatus != null) alertStatus.style.top = (dashboardBottom + 34f) * uiScale;
         Set("MoneyValue", "$" + p.FormattedMoney);
-        if (financeStatus != null) financeStatus.text = $"Income ${p.IncomePerSecond:F2}/s  |  Upkeep ${p.ExpensesPerSecond:F2}/s  |  Net ${p.NetPerSecond:F2}/s";
+        if (financeStatus != null)
+        {
+            financeStatus.text = $"Revenus ${p.IncomePerSecond:F2}/s  |  Entretien ${p.ExpensesPerSecond:F2}/s  |  Net ${p.NetPerSecond:F2}/s" +
+                (p.NetPerSecond < 0f ? "  — Déficit : entretien supérieur aux revenus" : "");
+            financeStatus.style.color = p.NetPerSecond < 0f ? new Color(1f, .55f, .45f) : Color.white;
+        }
         if (outage == null) outage = FindAnyObjectByType<CityPowerOutage>();
         var fire = CityFireEvent.Instance;
         string alert = outage != null && outage.IsActive ? outage.Status : fire != null && fire.HasAlert ? fire.Status : null;
@@ -188,7 +230,12 @@ public class JackCityUI : MonoBehaviour
             alertStatus.text = alert ?? "";
             alertStatus.style.display = alert == null ? DisplayStyle.None : DisplayStyle.Flex;
         }
-        Set("PopulationValue", p.GetAvailablePopulation + " / " + p.GetPopulation);
+        if (missionStatus != null && CityLifeDemo.Instance != null)
+            missionStatus.text = CityLifeDemo.Instance.Objective + "\n" + CityLifeDemo.Instance.Notice;
+        if (selectedCitizen != null)
+            citizenStatus.text = selectedCitizen.CitizenName + " | " + selectedCitizen.Role + "\nMaison : " + (selectedCitizen.Home != null ? selectedCitizen.Home.name : "aucune") + " | " + selectedCitizen.Activity;
+        else if (citizenStatus != null) citizenStatus.style.display = DisplayStyle.None;
+        Set("PopulationValue", p.GetPopulation.ToString());
         Set("ElectricityValue", p.GetElectricityUsed + " / " + p.GetElectricity);
         Set("WaterValue", p.GetWaterUsed + " / " + p.GetWater);
         Set("ResearchPointsValue", p.GetResearchPoints().ToString("F0"));
@@ -197,12 +244,21 @@ public class JackCityUI : MonoBehaviour
         if (speedButton != null) speedButton.text = Time.timeScale == 0f ? "Pause" : (Time.timeScale > 1f ? "2x" : "1x");
         UpdateBuildingHover();
         if (selected != null && selectedObject != null) UpdateSelectedBuilding();
-        else if (selected != null) { selected = null; root.Q("BuildingPopUp").style.display = DisplayStyle.None; }
+        else if (selected != null) { selected = null; root.Q("BuildingPopUp").style.display = DisplayStyle.None; if (neighborhoodStatus != null) neighborhoodStatus.style.display = DisplayStyle.None; }
         if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame || Camera.main == null) return;
         var pos = Mouse.current.position.ReadValue();
         if (pos.y < 160 || (selectedObject != null && pos.x > Screen.width - 300 && pos.y > Screen.height - 420)) return;
         if (Physics.Raycast(Camera.main.ScreenPointToRay(pos), out RaycastHit hit))
         {
+            var citizen = hit.collider.GetComponentInParent<DemoResident>();
+            if (citizen != null)
+            {
+                selectedCitizen = citizen;
+                citizenStatus.style.display = DisplayStyle.Flex;
+                return;
+            }
+            selectedCitizen = null;
+            citizenStatus.style.display = DisplayStyle.None;
             var building = hit.collider.GetComponentInParent<MonoBehaviour>();
             if (building == null) return;
             var target = hit.collider.GetComponentInParent<CityStructure>();
@@ -238,6 +294,7 @@ public class JackCityUI : MonoBehaviour
             AddAction(container, "Launch bomb", () => CityLegacyEvents.Instance?.LaunchBomb());
         else
         {
+            AddAction(container, "Caserne\n5 bois + $150", () => CityLifeDemo.Instance?.BuildStation());
             AddAction(container, "Fire", () => CityFireEvent.Instance?.StartFireEvent());
             AddAction(container, "Blackout", () => FindAnyObjectByType<CityPowerOutage>()?.TriggerOutage());
             AddAction(container, "Raid", () => CityLegacyEvents.Instance?.StartRaid());
@@ -338,7 +395,8 @@ public class JackCityUI : MonoBehaviour
         Set("RessourceNeeded1Text", selected.GetPrice().ToString());
         Set("RessourceNeeded2Text", selected.GetElectricityNeeded().ToString());
         Set("ProductionText", selected.GetRessource());
-        Set("LevelText", "1");
+        var structure = selectedObject.GetComponent<CityStructure>();
+        Set("LevelText", structure != null ? structure.Level.ToString() : "1");
         root.Q<Button>("SellButton").SetEnabled(selected is ISellable);
         UpdateSelectedBuilding();
     }
@@ -361,11 +419,32 @@ public class JackCityUI : MonoBehaviour
             if (selected.GetElectricityNeeded() > 0) missing.Add(selected.GetElectricityNeeded() + " electricity");
             if (selected.GetWorkersNeeded() > 0) missing.Add(selected.GetWorkersNeeded() + " workers");
             if (selected is House house && house.GetWaterNeeded() > 0) missing.Add(house.GetWaterNeeded() + " water");
-            status = missing.Count > 0 ? "Needs: " + string.Join(", ", missing) : "Inactive (damaged or power outage)";
+            status = missing.Count > 0 ? "Manque : " + string.Join(", ", missing) : "Inactif (panne ou bâtiment indisponible)";
         }
         float partialIncome = PlayerInfo.Instance.GetBuildingIncome(selected);
-        if (!selected.IsActive() && partialIncome > 0f) status += $" | Income ${partialIncome:F2}/s";
-        if (selected is House residence) status += $" | Residents {residence.Residents} / {residence.Capacity}";
+        if (!selected.IsActive() && partialIncome > 0f)
+        {
+            bool basic = selected is Business b && (b.GetWorkerPopulation() == 0 || (b.PowerDemand > 0 && b.GetElectricityReceived() == 0));
+            status += basic ? $" | Activité autonome : ${partialIncome:F2}/s" : $" | Revenu partiel : ${partialIncome:F2}/s";
+        }
+        if (selected is Business)
+        {
+            float cost = PlayerInfo.Instance.GetBuildingUpkeep(selected);
+            status += $"\nBrut ${partialIncome:F2}/s − entretien ${cost:F2}/s = net ${partialIncome - cost:F2}/s";
+        }
+        if (selected is House residence) status += $" | Résidents {residence.Residents} / {residence.Capacity} | Satisfaction ville {PlayerInfo.Instance.Satisfaction * 100f:F0}%";
+        if (neighborhoodStatus != null)
+        {
+            neighborhoodStatus.style.display = selected is House ? DisplayStyle.Flex : DisplayStyle.None;
+            if (selected is House neighborhoodHouse)
+            {
+                var needs = PlayerInfo.Instance.GetNeighborhoodNeeds(neighborhoodHouse);
+                neighborhoodStatus.text = $"QUARTIER (rayon 60) · {needs.Score * 100f:F0}%\n" +
+                    $"Logements : {needs.Residents}/{needs.Capacity} · Postes : {needs.Jobs}\n" +
+                    $"Eau : {needs.SuppliedWater}/{needs.Houses} maisons · Électricité : {needs.SuppliedPower}/{needs.Houses}\n" +
+                    "Sécurité : " + (needs.Danger ? "danger dans la zone" : needs.EmergencyCoverage ? "caserne proche" : "aucune caserne proche");
+            }
+        }
         if (condition != null) status += $" | Condition {condition.Condition * 100f:F0}%";
         Set("BuildingStatus", status);
         bool inProgress = condition != null && (condition.IsUnderConstruction || condition.IsRepairing);
@@ -380,9 +459,24 @@ public class JackCityUI : MonoBehaviour
         repairButton.text = "Repair ($" + repairCost + ")";
         repairButton.SetEnabled(condition != null && condition.IsDamaged && !inProgress &&
             (condition.Owner == null || condition.Owner == PlayerInfo.Instance) && PlayerInfo.Instance.GetMoney >= repairCost);
+        if (upgradeButton != null)
+        {
+            bool supported = selected is House || selected is Business || selected is HutStation;
+            upgradeButton.style.display = supported ? DisplayStyle.Flex : DisplayStyle.None;
+            string effect = selected is House ? "capacité ×2" : selected is Business ? "revenus +50 %" : "livraison ×2";
+            upgradeButton.text = condition != null && condition.Level > 1 ? "Niveau maximal" : "Améliorer : $100, 3 bois, 5 recherche, 5 habitants — " + effect;
+            upgradeButton.SetEnabled(condition != null && condition.CanUpgrade &&
+                PlayerInfo.Instance.GetPopulation >= 5 && PlayerInfo.Instance.GetMoney >= 100 &&
+                PlayerInfo.Instance.GetWood >= 3 && PlayerInfo.Instance.GetResearchPoints() >= 5);
+            if (condition != null) Set("LevelText", condition.Level.ToString());
+        }
         int supplied = selected.GetElectricityReceived();
         Set("RessourceNeeded2Text", supplied + " / " + (supplied + selected.GetElectricityNeeded()));
         if (selected is Business || selected is GambleBuilding) Set("ProductionText", "+$" + partialIncome.ToString("F2") + "/s");
+    }
+    private void UpgradeSelected()
+    {
+        if (selectedObject != null) selectedObject.GetComponent<CityStructure>()?.TryUpgrade(PlayerInfo.Instance);
     }
     private void RepairSelected()
     {
@@ -443,6 +537,7 @@ public class JackCityUI : MonoBehaviour
         selected = null;
         selectedObject = null;
         root.Q("BuildingPopUp").style.display = DisplayStyle.None;
+        if (neighborhoodStatus != null) neighborhoodStatus.style.display = DisplayStyle.None;
     }
 
     private void SellSelected()
@@ -450,5 +545,6 @@ public class JackCityUI : MonoBehaviour
         if (selected is ISellable sellable) sellable.Sell();
         selected = null; selectedObject = null;
         root.Q("BuildingPopUp").style.display = DisplayStyle.None;
+        if (neighborhoodStatus != null) neighborhoodStatus.style.display = DisplayStyle.None;
     }
 }

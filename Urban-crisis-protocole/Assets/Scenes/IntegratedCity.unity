@@ -20072,7 +20072,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CityFireEvent
   fireSound: {fileID: 8300000, guid: c3dd88cd9a3c4fe2897d773ef95b633a, type: 3}
-  firstEventDelay: 30
+  firstEventDelay: 180
   cooldown: 90
   warningDuration: 8
   fireDuration: 30

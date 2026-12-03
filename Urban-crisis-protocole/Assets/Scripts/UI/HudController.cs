@@ -15,8 +15,8 @@ public class HudController : MonoBehaviour
     {
         moneyCount.text = playerInfo.FormattedMoney + " $";
 
-        // Habitants disponibles / habitants total (les autres travaillent)
-        residentCount.text = playerInfo.getAvailablePopulation + " / " + playerInfo.getPopulation;
+        // Count all residents, including those assigned to jobs.
+        residentCount.text = playerInfo.getPopulation.ToString();
 
         // Utilise / produit
         electricityCount.text = playerInfo.getElectricityUsed + " / " + playerInfo.getElectricity;

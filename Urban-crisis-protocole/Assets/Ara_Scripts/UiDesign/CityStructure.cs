@@ -44,6 +44,20 @@ public class CityStructure : MonoBehaviour, IDestructible
     public bool IsUnderConstruction => operation == Operation.Construction;
     public bool IsRepairing => operation == Operation.Repair;
     public float OperationProgress => operation == Operation.None ? 1f : Mathf.Clamp01(operationElapsed / operationDuration);
+    public int Level { get; private set; } = 1;
+    public bool CanUpgrade => Level == 1 && !IsDestroyed && !IsDamaged && operation == Operation.None &&
+        (GetComponent<House>() != null || GetComponent<Business>() != null || GetComponent<HutStation>() != null);
+    public bool TryUpgrade(CityData city)
+    {
+        if (!CanUpgrade || city == null || (owner != null && owner != city) || city.GetPopulation < 5 ||
+            city.GetResearchPoints() < 5f || city.GetMoney < 100f || city.GetWood < 3) return false;
+        if (!city.TrySpend(100f)) return false;
+        city.AddWood(-3);
+        city.AddResearchPoints(-5f);
+        Level = 2;
+        city.RecalculateBuildings();
+        return true;
+    }
 
     public void BeginConstruction(CityData city, float duration)
     {
