@@ -1,0 +1,3 @@
+# Compatible with Unity com.unity.ml-agents 4.0.x; use Python 3.10.12.
+torch==2.2.2
+mlagents==1.1.0

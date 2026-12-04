@@ -1,5 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Unity.MLAgents.Actuators;
+using Unity.MLAgents.Policies;
 
 // Uses the original building cards and placement manager in NewWorldDesign.
 public class CityConstruction : MonoBehaviour
@@ -7,6 +9,7 @@ public class CityConstruction : MonoBehaviour
     [SerializeField] private BuildingCard[] cards;
     [SerializeField] private Material validMaterial;
     [SerializeField] private Material invalidMaterial;
+    [SerializeField] private Unity.InferenceEngine.ModelAsset aiModel;
     private BuildingManager manager;
     private GameObject constructionRoot;
     public Vector3 BuildAreaPosition => constructionRoot != null ? constructionRoot.transform.position : new Vector3(-120f, 0f, -55f);
@@ -40,6 +43,30 @@ public class CityConstruction : MonoBehaviour
         preview = new GameObject("Construction grid preview");
         manager = constructionRoot.AddComponent<BuildingManager>();
         manager.Configure(constructionRoot, preview, validMaterial, invalidMaterial);
+        CreateCityAgent(grid, surface);
+    }
+
+    private void CreateCityAgent(Grid grid, CityBuildSurface surface)
+    {
+        Vector3 center = FindAnyObjectByType<TownCameraController>()?.AiTownPosition ?? new Vector3(120f, 0f, 0f);
+        Bounds map = surface.Bounds;
+        float minX = Mathf.Max(map.min.x, center.x - 32f), maxX = Mathf.Min(map.max.x, center.x + 32f);
+        float minZ = Mathf.Max(map.min.z, center.z - 32f), maxZ = Mathf.Min(map.max.z, center.z + 32f);
+        if (maxX <= minX || maxZ <= minZ) { Debug.LogWarning("AI territory is outside the buildable map."); return; }
+        Bounds territory = new Bounds(new Vector3((minX + maxX) / 2f, center.y, (minZ + maxZ) / 2f), new Vector3(maxX - minX, 10f, maxZ - minZ));
+        var agentObject = new GameObject("AI city agent");
+        agentObject.SetActive(false);
+        agentObject.transform.SetParent(constructionRoot.transform, false);
+        var controller = agentObject.AddComponent<AiController>();
+        controller.Configure(manager, grid, territory, cards);
+        var behavior = agentObject.AddComponent<BehaviorParameters>();
+        behavior.BehaviorName = "CityAI";
+        behavior.BrainParameters.VectorObservationSize = AIAgent.ObservationSize;
+        behavior.BrainParameters.ActionSpec = ActionSpec.MakeDiscrete(AIAgent.ActionCount);
+        behavior.Model = aiModel;
+        var agent = agentObject.AddComponent<AIAgent>();
+        agent.Configure(controller);
+        agentObject.SetActive(true);
     }
 
     private void Update()

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+#if UNITY_EDITOR
 using UnityEditor;
+#endif
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -52,6 +54,7 @@ public class TestingButtons : MonoBehaviour
 
         controller = gameManager.GetComponent<PlayerController>();
 
+#if UNITY_EDITOR // AssetDatabase is editor-only; player builds would not compile otherwise.
         string[] guids = AssetDatabase.FindAssets("t:ScriptableObject", new[] { housesPath, businessesPath, electricityPath, waterPath });
 
         foreach (var guid in guids)
@@ -78,6 +81,7 @@ public class TestingButtons : MonoBehaviour
                     break;
             }
         }
+#endif
     }
 
     private void BuildingsPlacementUI(PanelRenderer renderer, VisualElement rootElement, int version)

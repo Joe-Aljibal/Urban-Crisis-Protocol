@@ -70,6 +70,7 @@ public class TownCameraController : MonoBehaviour
     private CameraView currentView;
 
     public Vector3 FocusPosition => GetCurrentTown().position + panOffset;
+    public Vector3 AiTownPosition => aiTown != null ? aiTown.position : new Vector3(120f, 0f, 0f);
 
     private void Start()
     {

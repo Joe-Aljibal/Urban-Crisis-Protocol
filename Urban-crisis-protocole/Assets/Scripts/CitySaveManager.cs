@@ -27,7 +27,7 @@ public class CitySaveManager : MonoBehaviour
     public bool HasSave(bool automatic) => File.Exists(PathFor(automatic));
     private void Update()
     {
-        if (Loading || SceneManager.GetActiveScene().name != "IntegratedCity" || Time.timeScale <= 0f || Time.unscaledTime < nextAutosave) return;
+        if (Loading || AIAgent.ControlsSimulation || SceneManager.GetActiveScene().name != "IntegratedCity" || Time.timeScale <= 0f || Time.unscaledTime < nextAutosave) return;
         nextAutosave = Time.unscaledTime + (Save(true) ? AutosaveInterval : 10f);
     }
     public bool Save(bool automatic)

@@ -209,6 +209,14 @@ public class BuildingManager : MonoBehaviour
         return true;
     }
 
+    // AI placement must not replace the player's construction instructions.
+    public bool TryPlaceForCitySilently(BuildingCard card, Vector3 position, Quaternion rotation, CityData owner, Grid grid)
+    {
+        string previous = Status;
+        try { return TryPlaceForCity(card, position, rotation, owner, grid); }
+        finally { Status = previous; }
+    }
+
     // An explicit button can place the selection without relying on a precise mouse ray.
     public bool PlaceSelectedInBuildArea()
     {

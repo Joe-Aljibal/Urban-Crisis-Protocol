@@ -114,3 +114,7 @@ Urban-crisis-protocole/Assets/StreamingAssets/LlamaLib-*.meta
 
 # Local Git worktree used for integration testing
 /.integration-worktree/
+/.tools/
+/.venv-mlagents/
+/results/
+/UnityTemp/

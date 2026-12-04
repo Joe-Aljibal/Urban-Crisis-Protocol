@@ -126,6 +126,12 @@ public class DayNightCycle : MonoBehaviour
 
     public void SetFastForward(bool held)
     {
+        // ML-Agents training/evaluation owns the time scale; resetting it here would run training at 1x.
+        if (AIAgent.ControlsSimulation)
+        {
+            if (AIAgent.EvaluationTimeScale > 0f && Time.timeScale > 0f) Time.timeScale = AIAgent.EvaluationTimeScale;
+            return;
+        }
         if (Time.timeScale > 0f) Time.timeScale = held ? 2f : 1f;
     }
 

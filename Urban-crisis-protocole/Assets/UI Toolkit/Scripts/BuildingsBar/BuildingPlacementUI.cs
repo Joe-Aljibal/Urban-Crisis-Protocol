@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Unity.VisualScripting;
+#if UNITY_EDITOR
 using UnityEditor;
+#endif
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.PlayerLoop;
@@ -61,14 +63,16 @@ public class BuildingPlacementUI : MonoBehaviour
         List<BuildingTypes> unlocked = SelectList(section);
         string folder = SelectFolder(section);
 
-        string[] guids = AssetDatabase.FindAssets("t:ScriptableObject", new[] { folder });
         List<IBuildingSO> buildingSOs = new();
+#if UNITY_EDITOR // AssetDatabase is editor-only; player builds would not compile otherwise.
+        string[] guids = AssetDatabase.FindAssets("t:ScriptableObject", new[] { folder });
 
         foreach (string guid in guids)
         {
             IBuildingSO so = AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(guid)) as IBuildingSO;
             if (so != null) buildingSOs.Add(so);
         }
+#endif
 
         foreach(var type in unlocked)
         {
