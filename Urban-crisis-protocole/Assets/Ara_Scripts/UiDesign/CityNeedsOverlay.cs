@@ -6,6 +6,7 @@ public class CityNeedsOverlay : MonoBehaviour
 {
     public enum Layer { Off, Fire, Power, Water, Condition, Risk }
     private readonly Dictionary<CityStructure, LineRenderer> markers = new Dictionary<CityStructure, LineRenderer>();
+    private readonly Dictionary<CityStructure, LineRenderer> stationRings = new Dictionary<CityStructure, LineRenderer>();
     private Material material;
     private LineRenderer previewCircle;
     private bool stationPreview;
@@ -45,6 +46,7 @@ public class CityNeedsOverlay : MonoBehaviour
         {
             var label = new GameObject("Status symbol").AddComponent<TextMesh>(); label.transform.SetParent(obj.transform, false);
             label.anchor = TextAnchor.MiddleCenter; label.alignment = TextAlignment.Center; label.fontSize = 40; label.characterSize = .06f;
+            CityBuildingDresser.Configure(label);
         }
         return line;
     }
@@ -62,26 +64,37 @@ public class CityNeedsOverlay : MonoBehaviour
     private static readonly Color Caution = new Color(1f, .7f, .18f, 1f);
     private static readonly Color Bad = new Color(1f, .25f, .2f, 1f);
     private static readonly Color Pending = new Color(.65f, .68f, .72f, 1f);
+    private static readonly Color Info = new Color(.25f, .58f, 1f, 1f);
+    private static readonly Color Repairing = new Color(.7f, .45f, 1f, 1f);
     public string Legend => Current switch
     {
-        Layer.Fire => stationPreview ? "OK: in proposed coverage · !: outside · gold ring: station range" : "Homes: OK covered · ! uncovered · ... construction",
-        Layer.Power => "Buildings: OK supplied · ! lacking power · ... construction",
-        Layer.Water => "Homes: OK supplied · ! lacking water · ... construction",
-        Layer.Condition => "Buildings: OK healthy · ! damaged, critical, or destroyed",
-        Layer.Risk => "DANGER: active hazard · NO FIRE: uncovered · OK: covered",
-        _ => "Choose a view to inspect city needs."
+        Layer.Fire => stationPreview ? "OK : couvert par l’emplacement proposé · ! : hors portée · cercle doré : portée" : "CAS : caserne et portée · OK : couvert · ! : non couvert · ... : construction",
+        Layer.Power => "+ : production · OK : alimenté · ! : électricité insuffisante · ... : construction",
+        Layer.Water => "+ : production · OK : eau disponible · ! : eau insuffisante · ... : construction",
+        Layer.Condition => "OK : intact · ! : endommagé ou détruit · R : réparation · ... : construction",
+        Layer.Risk => "DANGER : danger actif · NO FIRE : sans couverture incendie · OK : couvert. Ce n’est pas une prévision.",
+        _ => "Choisis une vue pour examiner les besoins de la ville."
     };
     public void Refresh()
     {
         PreviewHomes = PreviewResidents = 0;
         var live = new HashSet<CityStructure>();
+        var liveStations = new HashSet<CityStructure>();
         foreach (CityStructure structure in CityStructure.All)
         {
             if (structure == null) continue;
             House house = structure.GetComponent<House>();
             IBuilding building = structure.GetComponent<IBuilding>();
-            bool show = Current != Layer.Off && (Current == Layer.Fire || Current == Layer.Water ? house != null :
-                Current == Layer.Power ? building != null && !(building is Electricity) : true);
+            bool station = CityLifeDemo.Instance != null && CityLifeDemo.Instance.IsStation(structure);
+            if (station && Current == Layer.Fire && !structure.IsDestroyed && !structure.IsUnderConstruction && !structure.IsRepairing)
+            {
+                liveStations.Add(structure);
+                if (!stationRings.TryGetValue(structure, out var ring) || ring == null)
+                { ring = NewLine("Fire station coverage", .3f); if (ring != null) stationRings[structure] = ring; }
+                if (ring != null) Circle(ring, structure.transform.position - Vector3.up * 1.2f, CityLifeDemo.StationCoverageRadius, Info);
+            }
+            bool show = Current != Layer.Off && (Current == Layer.Water ? house != null || building is Water :
+                Current == Layer.Power ? building != null : true);
             if (!show) continue;
             live.Add(structure);
             if (!markers.TryGetValue(structure, out var marker) || marker == null)
@@ -94,11 +107,16 @@ public class CityNeedsOverlay : MonoBehaviour
                 (structure.transform.position - (previewSite + Vector3.up * 1.5f)).sqrMagnitude <= CityLifeDemo.StationCoverageRadius * CityLifeDemo.StationCoverageRadius;
             if (proposed) { PreviewHomes++; PreviewResidents += house.Residents; }
             Color color = Good;
+            string customSymbol = null;
             if (structure.IsUnderConstruction) color = Pending;
+            else if (Current == Layer.Condition && structure.IsRepairing) { color = Repairing; customSymbol = "R"; }
+            else if (Current == Layer.Fire && station) { color = structure.IsDestroyed ? Bad : Info; customSymbol = structure.IsDestroyed ? "X" : "CAS"; }
+            else if (Current == Layer.Power && building is Electricity) { color = !structure.IsDestroyed && building.IsActive() ? Info : Bad; customSymbol = color == Info ? "+" : "X"; }
+            else if (Current == Layer.Water && building is Water) { color = !structure.IsDestroyed && building.IsActive() ? Info : Bad; customSymbol = color == Info ? "+" : "X"; }
             else if (Current == Layer.Fire) color = !structure.IsDestroyed && (stationPreview ? proposed : CityLifeDemo.Instance != null && CityLifeDemo.Instance.HasCoverage(structure.transform.position)) ? Good : Bad;
             else if (Current == Layer.Power) color = !structure.IsDestroyed && (building as Behaviour).isActiveAndEnabled && building.HasEnoughElectricity() ? Good : Bad;
             else if (Current == Layer.Water) color = !structure.IsDestroyed && house.isActiveAndEnabled && house.HasEnoughWater() ? Good : Bad;
-            else if (Current == Layer.Condition) color = structure.IsDestroyed || structure.Condition < .4f ? Bad : structure.IsDamaged ? Caution : Good;
+            else if (Current == Layer.Condition) color = structure.IsDestroyed || structure.Condition < .5f ? Bad : structure.IsDamaged ? Caution : Good;
             else if (Current == Layer.Risk) color = structure.IsDestroyed || CityHazards.TryGetDanger(structure.transform.position, out _) ? Bad : CityLifeDemo.Instance != null && CityLifeDemo.Instance.HasCoverage(structure.transform.position) ? Good : Caution;
             Renderer renderer = structure.GetComponentInChildren<Renderer>();
             float y = renderer != null && renderer.enabled ? renderer.bounds.max.y + .35f : structure.transform.position.y + 2f;
@@ -107,10 +125,10 @@ public class CityNeedsOverlay : MonoBehaviour
             var symbol = marker.GetComponentInChildren<TextMesh>();
             if (symbol != null)
             {
-                symbol.text = color == Good ? "OK" : color == Pending ? "..." :
+                symbol.text = customSymbol ?? (color == Good ? "OK" : color == Pending ? "..." :
                     Current == Layer.Risk ? (color == Bad ? "! DANGER" : "! NO FIRE") :
                     Current == Layer.Condition ? (color == Bad ? "! CRITICAL" : "! REPAIR") :
-                    Current == Layer.Fire ? "! NO FIRE" : Current == Layer.Power ? "! NO POWER" : "! NO WATER";
+                    Current == Layer.Fire ? "! NO FIRE" : Current == Layer.Power ? "! NO POWER" : "! NO WATER");
                 symbol.color = color; symbol.transform.position = new Vector3(structure.transform.position.x, y + .9f, structure.transform.position.z);
                 if (Camera.main != null) symbol.transform.rotation = Quaternion.LookRotation(symbol.transform.position - Camera.main.transform.position);
             }
@@ -118,6 +136,9 @@ public class CityNeedsOverlay : MonoBehaviour
         var remove = new List<CityStructure>();
         foreach (var entry in markers) if (entry.Key == null || !live.Contains(entry.Key)) { if (entry.Value != null) Destroy(entry.Value.gameObject); remove.Add(entry.Key); }
         foreach (var key in remove) markers.Remove(key);
+        var staleStations = new List<CityStructure>();
+        foreach (var entry in stationRings) if (entry.Key == null || !liveStations.Contains(entry.Key)) { if (entry.Value != null) Destroy(entry.Value.gameObject); staleStations.Add(entry.Key); }
+        foreach (var key in staleStations) stationRings.Remove(key);
         if (stationPreview)
         {
             if (previewCircle == null) previewCircle = NewLine("Proposed fire station coverage", .6f);

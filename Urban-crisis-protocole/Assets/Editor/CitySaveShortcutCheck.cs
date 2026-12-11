@@ -54,7 +54,10 @@ public static class CitySaveShortcutCheck
             Check(File.ReadAllText(path) != firstSave, "Right Ctrl+S must update the manual save.");
             firstSave = File.ReadAllText(path); PlayerInfo.Instance.AddMoney(123);
             Send(keyboard, hud, new KeyboardState()); Send(keyboard, hud, new KeyboardState(Key.F5));
-            Check(File.ReadAllText(path) == firstSave, "F5 must not overwrite the manual save.");
+            Check(File.ReadAllText(path) != firstSave, "F5 must update the manual save.");
+            Check(saves.Save(true), "Autosave fixture must be created: " + saves.Status);
+            Send(keyboard, hud, new KeyboardState()); Send(keyboard, hud, new KeyboardState(Key.RightShift, Key.F9));
+            Check(saves.Loading, "Shift+F9 must start loading the autosave.");
             InputSystem.RemoveDevice(keyboard); CitySaveManager.StorageDirectoryOverride = null;
             SessionState.SetBool(Running, false); Debug.Log("CITY_SAVE_SHORTCUT_CHECK_PASSED"); EditorApplication.Exit(0);
         }

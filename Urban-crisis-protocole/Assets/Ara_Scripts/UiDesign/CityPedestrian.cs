@@ -14,13 +14,18 @@ public class CityPedestrian : MonoBehaviour
     private void OnEnable() { if (!citizens.Contains(this)) citizens.Add(this); }
     private void OnDisable() => citizens.Remove(this);
 
-    public void TakeExposure(float amount) => Health = Mathf.Max(0f, Health - Mathf.Max(0f, amount));
+    public void TakeExposure(float amount)
+    {
+        Health = Mathf.Max(0f, Health - Mathf.Max(0f, amount));
+        if (IsInjured) CityEmergencyLog.ObserveInjuries();
+    }
 
     public static bool DispatchMedicalAid()
     {
         if (InjuredCount == 0 || PlayerInfo.Instance.getMoney < 100f) return false;
         if (!CityStructure.All.Exists(building => building != null && building.District == "Emergency services" && building.Condition > 0.5f)) return false;
         PlayerInfo.Instance.addMoney(-100f);
+        CityEmergencyLog.RecordMedicalExpense(100f);
         foreach (CityPedestrian citizen in citizens)
         {
             if (citizen == null || !citizen.IsInjured) continue;

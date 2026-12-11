@@ -11,6 +11,7 @@ public class CityScenario : MonoBehaviour
     [SerializeField] private bool challengeActive;
     [SerializeField] private string challengeName;
     private readonly List<CityStructure> fireDamage = new List<CityStructure>();
+    private bool[] legacyMissions;
     public int Step => step;
     public bool Complete => step >= 5;
     public bool ChallengeActive => challengeActive;
@@ -34,13 +35,15 @@ public class CityScenario : MonoBehaviour
     }
     public CityScenarioSave Capture(Func<CityStructure, int> indexOf)
     {
-        var saved = new CityScenarioSave { step = step, containedFire = containedFire, challengeActive = challengeActive, challengeName = challengeName, notice = Notice };
+        var saved = new CityScenarioSave { step = step, containedFire = containedFire, challengeActive = challengeActive, challengeName = challengeName, notice = Notice,
+            legacyMissions = legacyMissions != null ? (bool[])legacyMissions.Clone() : null };
         foreach (var structure in fireDamage) { int index = indexOf(structure); if (index >= 0) saved.fireDamage.Add(index); }
         return saved;
     }
     public void Restore(CityScenarioSave saved, IList<CityStructure> structures)
     {
         step = saved.step; containedFire = saved.containedFire; challengeActive = saved.challengeActive;
+        legacyMissions = saved.legacyMissions != null ? (bool[])saved.legacyMissions.Clone() : null;
         challengeName = saved.challengeName; Notice = saved.notice ?? ""; fireDamage.Clear();
         foreach (int index in saved.fireDamage) if (index >= 0 && index < structures.Count && structures[index] != null) fireDamage.Add(structures[index]);
         if (containedFire && CityLifeDemo.Instance != null) CityLifeDemo.Instance.RecordContainedFire();

@@ -552,3 +552,44 @@ font-size: 15px; margin-bottom: 1px; }
 .compact-hud .hud-copy { font-size: 12px; }
 .compact-hud .hud-top .bar-label { font-size: 11px; }
 .hud-action:focus, .selector-btn:focus { border-color: rgb(255, 221, 111); border-width: 2px; }
+.city-guide-panel {
+    position: absolute;
+    right: 16px;
+    top: 100px;
+    width: 380px;
+    max-width: 90%;
+    max-height: 70%;
+    padding: 12px;
+    background-color: rgb(16, 27, 41);
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-top-color: rgb(92, 132, 159);
+    border-right-color: rgb(92, 132, 159);
+    border-bottom-color: rgb(92, 132, 159);
+    border-left-color: rgb(92, 132, 159);
+}
+.city-guide-header { flex-direction: row; align-items: center; }
+.city-badge-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.city-build-badge { position: absolute; padding: 4px; width: 190px; background-color: rgb(22, 34, 45); }
+.city-build-badge-text { color: white; font-size: 11px; }
+.city-build-badge-track { height: 4px; background-color: rgb(68, 78, 86); }
+.city-build-badge-fill { height: 4px; background-color: rgb(87, 202, 164); }
+.city-toast {
+    position: absolute;
+    top: 100px;
+    right: 18px;
+    width: 300px;
+    padding: 10px;
+}
+.city-toast-item { padding: 8px; margin-bottom: 4px; background-color: rgb(25, 70, 52); }
+.city-toast-warning { background-color: rgb(110, 64, 28); }
+.city-tooltip {
+    position: absolute;
+    width: 220px;
+    padding: 6px;
+    white-space: normal;
+    color: white;
+    background-color: rgb(17, 28, 40);
+}

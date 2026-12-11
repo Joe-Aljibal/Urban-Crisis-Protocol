@@ -11,10 +11,11 @@ public class DayNightCycle : MonoBehaviour
     private const float SunriseHour = 6f;
     private const float SunAngleOffset = 90f;
     private const float FullRotationInRadians = Mathf.PI * 2f;
-    private const float DefaultDayDuration = 180f;
+    private const float DefaultDayDuration = 910f;
 
     [SerializeField] private float fullDayDuration = DefaultDayDuration;
-    [SerializeField, Range(0.1f, 0.9f)] private float daylightFraction = 0.85f;
+    // The CEGEP setup uses 15 simulated minutes of daylight and 10 seconds of night.
+    [SerializeField, Range(0.001f, 0.999f)] private float daylightFraction = 900f / 910f;
     [SerializeField] private float startingHour = 8f;
     [SerializeField] private float sunYaw = -30f;
     [SerializeField] private float dayIntensity = 1.1f;
@@ -36,6 +37,8 @@ public class DayNightCycle : MonoBehaviour
     private bool speedToggled;
     private readonly HashSet<int> spaceKeysHeld = new();
     public bool SpeedToggled => speedToggled;
+    public float DaytimeDuration => fullDayDuration * Mathf.Clamp(daylightFraction, .001f, .999f);
+    public float NightDuration => fullDayDuration - DaytimeDuration;
     public bool SpaceHeld { get; private set; }
     public void ToggleSpeed() => speedToggled = !speedToggled;
 
@@ -155,7 +158,7 @@ public class DayNightCycle : MonoBehaviour
     // real simulation time can be tuned independently in the inspector.
     private float HourToProgress(float hour)
     {
-        float day = Mathf.Clamp(daylightFraction, 0.1f, 0.9f);
+        float day = Mathf.Clamp(daylightFraction, 0.001f, 0.999f);
         float sinceSunrise = Mathf.Repeat(hour - SunriseHour, HoursPerDay);
         return sinceSunrise < 12f ? sinceSunrise / 12f * day
             : day + (sinceSunrise - 12f) / 12f * (1f - day);
@@ -163,7 +166,7 @@ public class DayNightCycle : MonoBehaviour
 
     private float ProgressToHour(float progress)
     {
-        float day = Mathf.Clamp(daylightFraction, 0.1f, 0.9f);
+        float day = Mathf.Clamp(daylightFraction, 0.001f, 0.999f);
         float hours = progress < day ? progress / day * 12f
             : 12f + (progress - day) / (1f - day) * 12f;
         return Mathf.Repeat(SunriseHour + hours, HoursPerDay);

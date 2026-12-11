@@ -24,7 +24,9 @@ public class CitySaveManager : MonoBehaviour
     private void OnDestroy() { if (Instance == this) Instance = null; }
     private static string SaveDirectory => string.IsNullOrEmpty(StorageDirectoryOverride) ? Application.persistentDataPath : StorageDirectoryOverride;
     private static string PathFor(bool automatic) => Path.Combine(SaveDirectory, automatic ? "urban-crisis-autosave.json" : "urban-crisis-save.json");
-    public bool HasSave(bool automatic) => File.Exists(PathFor(automatic));
+    private static string LegacyPathFor(bool automatic) => Path.Combine(SaveDirectory, automatic ? "urban_crisis_autosave.json" : "urban_crisis_manual.json");
+    public bool HasLegacySave(bool automatic) => File.Exists(LegacyPathFor(automatic));
+    public bool HasSave(bool automatic) => File.Exists(PathFor(automatic)) || HasLegacySave(automatic);
     private void Update()
     {
         if (Loading || AIAgent.ControlsSimulation || SceneManager.GetActiveScene().name != "IntegratedCity" || Time.timeScale <= 0f || Time.unscaledTime < nextAutosave) return;
@@ -65,7 +67,7 @@ public class CitySaveManager : MonoBehaviour
         if (!fire.CanSnapshot) throw new InvalidOperationException("wait for this fire to reach recovery.");
         var identities = FindObjectsByType<CitySaveIdentity>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         var indices = new Dictionary<CityStructure, int>();
-        var data = new CitySaveData { player = PlayerInfo.Instance.CaptureEconomy(), ai = Cities.cities["AI"].CaptureEconomy(), hour = clock.GetCurrentHour() };
+        var data = new CitySaveData { player = PlayerInfo.Instance.CaptureEconomy(), ai = Cities.cities["AI"].CaptureEconomy(), hour = clock.GetCurrentHour(), deliveredWood = life.DeliveredWood };
         foreach (var identity in identities)
         {
             if (identity == null) continue;
@@ -126,7 +128,7 @@ public class CitySaveManager : MonoBehaviour
     private static void Validate(CitySaveData data, CityConstruction construction)
     {
         if (data == null || data.version != 1 || data.buildings == null || data.buildings.Count > 10000 || data.depleted == null || data.pendingDeliveries == null ||
-            data.scenario == null || data.fire == null || data.disaster == null || data.outage == null || data.raid == null || data.bomb == null || data.activeReports == null || data.reports == null || !Finite(data.hour))
+            data.scenario == null || data.fire == null || data.disaster == null || data.outage == null || data.raid == null || data.bomb == null || data.activeReports == null || data.reports == null || data.deliveredWood < 0 || !Finite(data.medicalExpenses) || data.medicalExpenses < 0f || !Finite(data.hour))
             throw new InvalidDataException("unsupported or incomplete save file.");
         ValidateEconomy(data.player); ValidateEconomy(data.ai);
         foreach (var b in data.buildings)
@@ -163,8 +165,8 @@ public class CitySaveManager : MonoBehaviour
         foreach (var bandit in data.raid.bandits)
             if (bandit == null || bandit.targetIndex < 0 || bandit.targetIndex >= data.raid.targets.Count || bandit.phase < 0 || bandit.phase > 4 || bandit.waypoint < -1 || bandit.waypoint > 1 || (bandit.phase == 0 && bandit.waypoint < 0) || !Finite(bandit.wait) || !Finite(bandit.position) || !Finite(bandit.escape) || !Finite(bandit.rotation)) throw new InvalidDataException("invalid raid participant.");
         if (data.bomb.active && (!Finite(data.bomb.position) || !Finite(data.bomb.rotation) || !Finite(data.bomb.velocity))) throw new InvalidDataException("invalid bomb state.");
-        foreach (var report in data.activeReports) { if (report == null) throw new InvalidDataException("invalid incident report."); ValidateIndices(report.damaged, count); }
-        foreach (var report in data.reports) { if (report == null) throw new InvalidDataException("invalid incident report."); ValidateIndices(report.damaged, count); }
+        foreach (var report in data.activeReports) { ValidateReport(report); ValidateIndices(report.damaged, count); if (report.destroyedBuildings != null) ValidateIndices(report.destroyedBuildings, count); }
+        foreach (var report in data.reports) { ValidateReport(report); ValidateIndices(report.damaged, count); if (report.destroyedBuildings != null) ValidateIndices(report.destroyedBuildings, count); }
         foreach (var delivery in data.pendingDeliveries)
             if (delivery == null || (delivery.owner != "PLAYER" && delivery.owner != "AI") || delivery.amount <= 0 || !Enum.IsDefined(typeof(ResourceType), delivery.type))
                 throw new InvalidDataException("invalid delivery.");
@@ -177,7 +179,11 @@ public class CitySaveManager : MonoBehaviour
         try
         {
             string path = PathFor(automatic);
-            if (!File.Exists(path)) { Status = automatic ? "No autosave found." : "No manual save found."; return false; }
+            if (!File.Exists(path))
+            {
+                if (HasLegacySave(automatic)) return LoadLegacy(automatic);
+                Status = automatic ? "No autosave found." : "No manual save found."; return false;
+            }
             if (new FileInfo(path).Length > 50 * 1024 * 1024) throw new InvalidDataException("save file is too large.");
             var data = JsonUtility.FromJson<CitySaveData>(File.ReadAllText(path));
             var construction = FindAnyObjectByType<CityConstruction>();
@@ -190,7 +196,34 @@ public class CitySaveManager : MonoBehaviour
         }
         catch (Exception ex) { Status = "Load refused: " + ex.Message; return false; }
     }
+    public bool LoadLegacy(bool automatic)
+    {
+        if (Loading) return false;
+        try
+        {
+            string path = LegacyPathFor(automatic);
+            if (!File.Exists(path)) { Status = automatic ? "No legacy autosave found." : "No legacy manual save found."; return false; }
+            if (new FileInfo(path).Length > 50 * 1024 * 1024) throw new InvalidDataException("legacy save file is too large.");
+            var construction = FindAnyObjectByType<CityConstruction>();
+            if (construction == null) throw new InvalidOperationException("open the integrated city first.");
+            CitySaveData backup = Capture();
+            if (backup.fire.stage != 0 || backup.disaster.phase != 0 || backup.outage.active || backup.raid.active || backup.bomb.active)
+                throw new InvalidOperationException("wait for current emergencies to end before importing a legacy save.");
+            var data = CityLegacySaveImporter.Convert(File.ReadAllText(path), construction, backup);
+            Validate(data, construction);
+            ValidateResources(data);
+            if (!Application.CanStreamedLevelBeLoaded("IntegratedCity")) throw new InvalidOperationException("the integrated scene is unavailable.");
+            StartCoroutine(LoadRoutine(data, backup, false, true)); return true;
+        }
+        catch (Exception ex) { Status = "Legacy load refused: " + ex.Message; return false; }
+    }
     private static string ResourceKey(Vector3 p, ResourceType type) => (int)type + ":" + Mathf.RoundToInt(p.x * 1000f) + ":" + Mathf.RoundToInt(p.y * 1000f) + ":" + Mathf.RoundToInt(p.z * 1000f);
+    private static void ValidateReport(CityReportSave report)
+    {
+        if (report == null || !Finite(report.responseCost) || !Finite(report.recoveryCost) || !Finite(report.losses) || !Finite(report.reward) || !Finite(report.duration) ||
+            report.responseCost < 0f || report.recoveryCost < 0f || report.losses < 0f || report.reward < 0f || report.duration < 0f || report.maxInjured < 0 || report.group < 0)
+            throw new InvalidDataException("invalid incident report.");
+    }
     private static Dictionary<string, StaticResource> IndexResources()
     {
         var result = new Dictionary<string, StaticResource>();
@@ -211,7 +244,7 @@ public class CitySaveManager : MonoBehaviour
         if (data.fire.hasResource && FindResource(resources, data.fire.resourcePosition, data.fire.resourceType) == null)
             throw new InvalidDataException("the saved fire resource no longer exists in this map or is ambiguous.");
     }
-    private IEnumerator LoadRoutine(CitySaveData data, CitySaveData backup, bool rollback)
+    private IEnumerator LoadRoutine(CitySaveData data, CitySaveData backup, bool rollback, bool legacy = false)
     {
         Loading = true; Status = "Loading city..."; Time.timeScale = 0f;
         Cities.ResetForNewGame();
@@ -235,6 +268,7 @@ public class CitySaveManager : MonoBehaviour
                     var card = FindCard(construction, b.card);
                     var obj = Instantiate(card.completPrefab, b.position, b.rotation); obj.transform.localScale = b.scale;
                     var building = obj.GetComponent<IBuilding>(); building.SetCityData(owner);
+                    CityBuildingDresser.Dress(obj);
                     structure = obj.GetComponent<CityStructure>(); if (structure == null) structure = obj.AddComponent<CityStructure>();
                     structure.Configure("Construction", Color.white);
                     obj.AddComponent<CitySaveIdentity>().Configure(card, b.kind, owner, b.occupied);
@@ -255,6 +289,7 @@ public class CitySaveManager : MonoBehaviour
                 match.Disable();
             }
             PlayerInfo.Instance.RestoreEconomy(data.player); Cities.cities["AI"].RestoreEconomy(data.ai);
+            CityLifeDemo.Instance.RestoreDeliveredWood(data.deliveredWood);
             FindAnyObjectByType<ResearchTreeUI>()?.RefreshFromSave();
             FindAnyObjectByType<DayNightCycle>().RestoreHour(data.hour);
             CityScenario.Instance.Restore(data.scenario, structures);
@@ -267,7 +302,7 @@ public class CitySaveManager : MonoBehaviour
             CityLegacyEvents.Instance.RestoreBomb(data.bomb);
             CityEmergencyLog.Restore(data, structures);
             if (data.pendingDeliveries.Count > 0) new GameObject("Restored pending deliveries").AddComponent<CityPendingDelivery>().AddRange(data.pendingDeliveries);
-            Status = "City loaded.";
+            Status = legacy ? "Legacy city loaded; original save kept." : "City loaded.";
         }
         catch (Exception ex) { failure = ex.Message; Status = "Load failed: " + failure; Debug.LogException(ex); }
         if (failure != null && backup != null && !rollback)

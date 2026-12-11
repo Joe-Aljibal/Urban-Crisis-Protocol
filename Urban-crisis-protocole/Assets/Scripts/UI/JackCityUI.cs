@@ -32,6 +32,7 @@ public class JackCityUI : MonoBehaviour
     private Label citizenStatus;
     private Label neighborhoodStatus;
     private DemoResident selectedCitizen;
+    private CityGuidePanels guidePanels;
     private CityPowerOutage outage;
     private Button placeButton;
     private Button repairButton;
@@ -45,7 +46,7 @@ public class JackCityUI : MonoBehaviour
     private float nextHoverCheck;
     [SerializeField, Min(0.1f)] private float repairDuration = 6f;
     private bool showCards;
-    private bool saveShortcutHeld;
+    private bool saveShortcutHeld, f5Held, f9Held;
     private int section = -1;
 
     private void Awake()
@@ -81,6 +82,9 @@ public class JackCityUI : MonoBehaviour
     private void Setup(PanelRenderer renderer, VisualElement visual, int version)
     {
         root = visual;
+        guidePanels = GetComponent<CityGuidePanels>();
+        if (guidePanels == null) guidePanels = gameObject.AddComponent<CityGuidePanels>();
+        guidePanels.Build(root);
         root.RegisterCallback<GeometryChangedEvent>(evt => root.EnableInClassList("compact-hud", evt.newRect.width < 900f));
         placementPanel = root.Q("PlacementPanel");
         placementStatus = root.Q<Label>("PlacementStatus");
@@ -182,14 +186,19 @@ public class JackCityUI : MonoBehaviour
             bool saving = (Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.rightCtrlKey.isPressed) && Keyboard.current.sKey.isPressed;
             if (saving && !saveShortcutHeld) CitySaveManager.Instance.Save(false);
             saveShortcutHeld = saving;
-            if (Keyboard.current.f9Key.wasPressedThisFrame) CitySaveManager.Instance.Load(false);
+            bool f5 = Keyboard.current.f5Key.isPressed;
+            bool f9 = Keyboard.current.f9Key.isPressed;
+            if (f5 && !f5Held && !saving) CitySaveManager.Instance.Save(false);
+            if (f9 && !f9Held)
+                CitySaveManager.Instance.Load(Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
+            f5Held = f5; f9Held = f9;
             if (Keyboard.current.oKey.wasPressedThisFrame && overlay != null)
             {
                 if (stationPreview) CancelStation();
                 overlay.SetLayer((CityNeedsOverlay.Layer)(((int)overlay.Current + 1) % 6)); UpdateOverlayButtons();
             }
         }
-        else saveShortcutHeld = false;
+        else { saveShortcutHeld = false; f5Held = false; f9Held = false; }
         var saves = CitySaveManager.Instance;
         if (saves != null)
         {
@@ -219,7 +228,13 @@ public class JackCityUI : MonoBehaviour
             placementStatus.text = $"Fire station: $150 + 5 wood | range 60 | {overlay.PreviewHomes} homes, {overlay.PreviewResidents} residents in range\n" +
                 (!string.IsNullOrEmpty(requirement) ? requirement : string.IsNullOrEmpty(stationMessage) ? "Confirm to build at the highlighted site." : stationMessage);
         }
-        else if (regularPlacement) placementStatus.text = manager.Status;
+        else if (regularPlacement)
+        {
+            var card = manager.CurrentCard;
+            var building = card != null && card.completPrefab != null ? card.completPrefab.GetComponent<IBuilding>() : null;
+            string name = building?.GetBuildingSO().FrenchName() ?? card?.name ?? "Bâtiment";
+            placementStatus.text = $"{name} · ${building?.GetPrice() ?? 0}\n{manager.Status}\nClic : construire · R : pivoter · clic droit : annuler";
+        }
         Set("MoneyValue", "$" + p.FormattedMoney);
         financeStatus.text = $"NET ${p.NetPerSecond:F2}/s\nIncome ${p.IncomePerSecond:F2} · Upkeep ${p.ExpensesPerSecond:F2}";
         financeStatus.EnableInClassList("hud-negative", p.NetPerSecond < 0f);
@@ -287,6 +302,7 @@ public class JackCityUI : MonoBehaviour
             if (citizen != null)
             {
                 selectedCitizen = citizen;
+                guidePanels?.SelectResident(citizen);
                 CloseBuilding();
                 resourcesOpen = false;
                 CityFireEvent.ClosePanel();
@@ -434,7 +450,8 @@ public class JackCityUI : MonoBehaviour
             var button = new Button(() => { if (stationPreview) CancelStation(); construction.SelectCard(card); container.style.display = DisplayStyle.None; showCards = false; }) { text = so.GetIcon() == null ? card.name : "" };
             if (so.GetIcon() != null) button.style.backgroundImage = new StyleBackground(so.GetIcon());
             button.AddToClassList("hud-build-card");
-            button.tooltip = so.GetBuildingName() + ": $" + building.GetPrice();
+            string frenchName = so.FrenchName(), originalName = so.GetBuildingName();
+            button.tooltip = frenchName + (frenchName == originalName ? "" : " (" + originalName + ")") + ": $" + building.GetPrice();
             button.RegisterCallback<MouseEnterEvent>(_ => ShowDescription(so));
             button.RegisterCallback<MouseLeaveEvent>(_ => root.Q("BuildingInfo").style.display = DisplayStyle.None);
             container.Add(button);
@@ -461,7 +478,7 @@ public class JackCityUI : MonoBehaviour
     {
         var info = root.Q("BuildingInfo");
         info.style.display = DisplayStyle.Flex;
-        Set("BuildingName", so.GetBuildingName());
+        Set("BuildingName", so.FrenchName());
         Set("BuildingDescription", so.GetDescription());
         var grid = root.Q("PopUpGrid");
         grid.Clear();
@@ -478,7 +495,7 @@ public class JackCityUI : MonoBehaviour
     {
         var so = selected.GetBuildingSO();
         root.Q("BuildingPopUp").style.display = DisplayStyle.Flex;
-        Set("PopUpBuildingName", so != null ? so.GetBuildingName() : selectedObject.name);
+        Set("PopUpBuildingName", so != null ? so.FrenchName() : selectedObject.name);
         Set("RessourceNeeded1Text", selected.GetPrice().ToString());
         Set("RessourceNeeded2Text", selected.GetElectricityNeeded().ToString());
         Set("ProductionText", selected.GetRessource());
@@ -582,6 +599,7 @@ public class JackCityUI : MonoBehaviour
         int cost = Mathf.Max(25, Mathf.CeilToInt(selected.GetPrice() * 0.1f));
         if (!PlayerInfo.Instance.TrySpend(cost)) return;
         if (!structure.BeginRepair(repairDuration)) PlayerInfo.Instance.AddMoney(cost);
+        else CityEmergencyLog.RepairBuilding(structure, cost);
     }
 
     private void UpdateBuildingHover()
@@ -602,7 +620,7 @@ public class JackCityUI : MonoBehaviour
                 var building = structure != null ? structure.GetComponent<IBuilding>() : null;
                 if (building != null)
                 {
-                    string name = building.GetBuildingSO() != null ? building.GetBuildingSO().GetBuildingName() : structure.name;
+                    string name = building.GetBuildingSO() != null ? building.GetBuildingSO().FrenchName() : structure.name;
                     string state = structure.IsUnderConstruction ? "Construction " + Mathf.RoundToInt(structure.OperationProgress * 100f) + "%" :
                         structure.IsRepairing ? "Repair " + Mathf.RoundToInt(structure.OperationProgress * 100f) + "%" :
                         building.IsActive() ? "Operating" : "Inactive";
@@ -658,7 +676,11 @@ public class JackCityUI : MonoBehaviour
     private void RepairFacility()
     {
         if (selectedFacility == null || selectedFacility.IsDestroyed || !selectedFacility.IsDamaged || selectedFacility.IsRepairing || selectedFacility.IsUnderConstruction) return;
-        if (PlayerInfo.Instance.TrySpend(50f) && !selectedFacility.BeginRepair(6f)) PlayerInfo.Instance.AddMoney(50f);
+        if (PlayerInfo.Instance.TrySpend(50f))
+        {
+            if (!selectedFacility.BeginRepair(6f)) PlayerInfo.Instance.AddMoney(50f);
+            else CityEmergencyLog.RepairBuilding(selectedFacility, 50f);
+        }
     }
 
     private void SellSelected()

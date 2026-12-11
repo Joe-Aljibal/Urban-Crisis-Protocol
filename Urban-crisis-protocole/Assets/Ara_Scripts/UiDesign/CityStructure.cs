@@ -5,6 +5,7 @@ using UnityEngine;
 public class CityStructure : MonoBehaviour, IDestructible
 {
     public static readonly List<CityStructure> All = new List<CityStructure>();
+    public static event System.Action<CityStructure> ConstructionCompleted;
 
     public static CityStructure RandomIntact()
     {
@@ -19,6 +20,7 @@ public class CityStructure : MonoBehaviour, IDestructible
     }
 
     [SerializeField] private float maximumHealth = 100f;
+    public float MaximumHealth => maximumHealth;
     [SerializeField] private float health;
     public float Health => health;
     public bool IsDamaged => Health < maximumHealth;
@@ -128,6 +130,7 @@ public class CityStructure : MonoBehaviour, IDestructible
                 }
             }
         }
+        if (completed == Operation.Construction) ConstructionCompleted?.Invoke(this);
         else if (destroyed) Repair();
         else foreach (CityData city in Cities.cities.Values) city.RecalculateBuildings();
     }
@@ -147,6 +150,16 @@ public class CityStructure : MonoBehaviour, IDestructible
         properties = new MaterialPropertyBlock();
         health = maximumHealth;
         UpdateAppearance();
+    }
+
+    // Include the detailed CEGEP building geometry in destruction and repair.
+    public void RebindRenderers()
+    {
+        if (destroyed) return;
+        buildingRenderers = GetComponentsInChildren<Renderer>(true);
+        rendererEnabled = new bool[buildingRenderers.Length];
+        for (int i = 0; i < buildingRenderers.Length; i++) rendererEnabled[i] = buildingRenderers[i].enabled;
+        if (buildingRenderer == null && buildingRenderers.Length > 0) buildingRenderer = buildingRenderers[0];
     }
 
     private void OnEnable() => All.Add(this);

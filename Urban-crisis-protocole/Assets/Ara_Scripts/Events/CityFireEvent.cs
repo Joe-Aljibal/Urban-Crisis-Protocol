@@ -413,6 +413,7 @@ public class CityFireEvent : MonoBehaviour
         if (target != null) target.Restore();
         if (damageVisual != null) Destroy(damageVisual);
         PlayerInfo.Instance.addMoney(-repairCost);
+        CityEmergencyLog.RecoverySpent("fire", repairCost);
         ResetEvent("The damaged area has been restored.");
         return true;
     }

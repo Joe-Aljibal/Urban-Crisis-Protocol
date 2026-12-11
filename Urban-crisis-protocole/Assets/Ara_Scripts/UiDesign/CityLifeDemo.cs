@@ -11,6 +11,8 @@ public class CityLifeDemo : MonoBehaviour
     private readonly List<DemoResident> residents = new List<DemoResident>();
     private float refresh;
     private int deliveredWood;
+    public int DeliveredWood => deliveredWood;
+    public void RestoreDeliveredWood(int amount) => deliveredWood = Mathf.Max(0, amount);
     public bool FireContained { get; private set; }
     private string notice = "";
     private float noticeUntil;
@@ -38,6 +40,7 @@ public class CityLifeDemo : MonoBehaviour
         bool station = saved.kind == "station", shelter = saved.kind == "shelter";
         obj.name = station ? "Fire station" : shelter ? "Emergency shelter" : "Backup generator";
         obj.transform.SetPositionAndRotation(saved.position, saved.rotation); obj.transform.localScale = saved.scale;
+        if (station) CityBuildingDresser.Dress(obj, CityBuildingDresser.Kind.FireStation);
         var structure = obj.AddComponent<CityStructure>();
         structure.Configure("Emergency services", station ? new Color(.7f, .15f, .12f) : shelter ? new Color(.12f, .4f, .65f) : new Color(.85f, .65f, .12f));
         if (station) stations.Add(structure); else obj.AddComponent<CityPreparednessFacility>().Configure(shelter);
@@ -130,6 +133,7 @@ public class CityLifeDemo : MonoBehaviour
         building.name = "Fire station";
         building.transform.position = site + Vector3.up * 1.5f;
         building.transform.localScale = new Vector3(4f, 3f, 4f);
+        CityBuildingDresser.Dress(building, CityBuildingDresser.Kind.FireStation);
         var structure = building.AddComponent<CityStructure>();
         structure.Configure("Emergency services", new Color(.7f, .15f, .12f));
         structure.BeginConstruction(city, 5f);

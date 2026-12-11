@@ -339,6 +339,7 @@ public class CityDisasterEvent : MonoBehaviour
     {
         if (phase != Phase.Recovery || PlayerInfo.Instance.getMoney < repairCost) return false;
         PlayerInfo.Instance.addMoney(-repairCost);
+        CityEmergencyLog.RecoverySpent("disaster", repairCost);
         foreach (CityStructure building in damaged)
             if (building != null) building.Repair();
         damaged.Clear();

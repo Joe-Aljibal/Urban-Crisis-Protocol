@@ -8,6 +8,7 @@ using UnityEngine.UI;
 
 public class BuildingManager : MonoBehaviour
 {
+    public static event System.Action<CityStructure, int> ConstructionStarted;
 
     [SerializeField] private GameObject gridPlateform;
     [SerializeField] private GameObject movableGrid;
@@ -22,6 +23,7 @@ public class BuildingManager : MonoBehaviour
     private UiManager uiManager;
     public string Status { get; private set; } = "Choose a building, then place it.";
     public bool HasSelection => currentBuidlingCard != null;
+    public BuildingCard CurrentCard => currentBuidlingCard;
 
     public void Configure(GameObject platform, GameObject previewGrid, Material valid, Material invalid)
     {
@@ -187,6 +189,7 @@ public class BuildingManager : MonoBehaviour
         if (!owner.TrySpend(cost)) { Status = "Not enough funds."; return false; }
         GameObject placed = Instantiate(card.completPrefab, position, rotation);
         placed.GetComponent<IBuilding>()?.SetCityData(owner);
+        CityBuildingDresser.Dress(placed);
         CityStructure condition = placed.GetComponent<CityStructure>();
         if (condition == null) condition = placed.AddComponent<CityStructure>();
         condition.Configure("Construction", Color.white);
@@ -206,6 +209,7 @@ public class BuildingManager : MonoBehaviour
         }
         owner.StoreNewBuilding(placed, new List<Vector3>(occupied));
         Status = card.name + " under construction ($" + cost + ").";
+        ConstructionStarted?.Invoke(condition, cost);
         return true;
     }
 
@@ -294,6 +298,7 @@ public class BuildingManager : MonoBehaviour
         inactiveParent.SetActive(false);
         currentSelectedBuildingClone = Instantiate(currentBuidlingCard.meshPrefab, inactiveParent.transform);
         currentSelectedSlot = Instantiate(currentBuidlingCard.prefabCurrentCaseSelection, inactiveParent.transform);
+        CityBuildingDresser.Dress(currentSelectedBuildingClone, currentBuidlingCard.completPrefab, true);
         foreach (var behaviour in inactiveParent.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
         foreach (var collider in inactiveParent.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
         currentSelectedBuildingClone.transform.SetParent(null);

@@ -17,6 +17,8 @@ using UnityEngine;
     public CityRaidSave raid = new CityRaidSave();
     public CityBombSave bomb = new CityBombSave();
     public List<CityReportSave> activeReports = new List<CityReportSave>(), reports = new List<CityReportSave>();
+    public int deliveredWood;
+    public float medicalExpenses;
     public float hour;
 }
 [Serializable] public class CityEconomySave
@@ -41,6 +43,7 @@ using UnityEngine;
 [Serializable] public class CityScenarioSave
 {
     public int step;
+    public bool[] legacyMissions;
     public bool containedFire, challengeActive;
     public string challengeName, notice;
     public List<int> fireDamage = new List<int>();
@@ -90,8 +93,9 @@ using UnityEngine;
 [Serializable] public class CityReportSave
 {
     public string id, name;
-    public int exposed, protectedResidents;
-    public float responseCost, reward;
+    public int exposed, protectedResidents, maxInjured, group;
+    public float responseCost, recoveryCost, losses, reward, duration;
     public bool prepared;
     public List<int> damaged = new List<int>();
+    public List<int> destroyedBuildings = new List<int>();
 }

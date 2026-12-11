@@ -10,6 +10,7 @@
 
 - **Barre de ressources** : vérifier en haut l'argent, la population, l'électricité et l'eau. Placer des bâtiments et observer la mise à jour des valeurs. Les icônes et les compteurs doivent rester espacés.
 - **Navigation et panneaux** : consulter l'objectif à gauche, les catégories de construction en bas et cliquer sur un bâtiment pour afficher ses informations à droite. Survoler les cartes et sélectionner un bâtiment pour voir les indications et les contours.
+- **Habitants et guide** : ouvrir le bouton des travailleurs en bas et vérifier les effectifs et les activités visibles. Ouvrir le guide avec le bouton `?` ou H, puis vérifier les raccourcis et explications. Après une crise, consulter `Bilan des crises` ; les coûts d'intervention, de réparation globale et les pertes suivies sont distincts.
 - **Boutons indisponibles** : déclencher un feu sans caserne terminée, ouvrir le centre d'urgence avec F et chercher la raison affichée sous le bouton d'envoi. Les coûts et les ressources manquantes apparaissent aussi près d'autres actions.
 - **Raccourcis** : essayer E pour la construction, R pour tourner un bâtiment en placement, F pour les urgences, O pour changer de vue de carte et V pour changer de ville. Maintenir Espace pour accélérer la simulation ; le bouton de vitesse permet également de choisir 1x ou 2x. Échap ouvre le menu pause.
 
@@ -20,7 +21,9 @@
 3. Laisser le jeu tourner deux minutes sans pause. Cliquer sur **Autosave** pour charger l'emplacement automatique séparé. Une sauvegarde manuelle n'écrase pas l'autosauvegarde.
 4. On peut aussi enregistrer une ville avec recherche, objectifs ou urgences en cours, puis la recharger et vérifier leur état. Certaines courtes phases de transition d'urgence demandent d'attendre avant de sauvegarder ; le message du jeu l'indique.
 
-Dans l'éditeur Unity, cliquer dans Game avant d'utiliser le raccourci. Si Unity intercepte Ctrl+S pour la scène, utiliser le bouton du jeu ou tester le raccourci dans une version autonome.
+Dans l'éditeur Unity, cliquer dans Game avant d'utiliser le raccourci. Si Unity intercepte Ctrl+S pour la scène, utiliser **F5** ou le bouton du jeu. **F9** charge la sauvegarde manuelle et **Maj+F9** l'autosauvegarde.
+
+Pour essayer une sauvegarde de l'ancienne version CEGEP, placer `urban_crisis_manual.json` ou `urban_crisis_autosave.json` dans le dossier de sauvegarde du jeu, puis ouvrir le guide avec **H** et choisir le bouton de chargement de l'ancienne sauvegarde. L'import remplace la ville humaine et conserve la ville IA actuelle ; il est refusé pendant une crise et si des bâtiments se chevaucheraient. Le fichier d'origine reste intact. Les anciennes sauvegardes ne contiennent pas l'état des crises ; celui-ci repart donc à zéro. Après l'import, enregistrer dans le format actuel pour conserver la partie complète.
 
 ## Préparation et urgences
 

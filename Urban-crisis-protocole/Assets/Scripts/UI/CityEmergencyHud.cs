@@ -119,7 +119,7 @@ public static class CityEmergencyHud
         scroll.Add(Text("INCIDENT HISTORY · THIS SESSION", "hud-heading"));
         if (CityEmergencyLog.History.Count == 0) scroll.Add(Text("No completed incidents yet."));
         foreach (var report in CityEmergencyLog.History)
-            scroll.Add(Text($"{report.Name}: {report.ResidentsExposed} residents in affected homes at start; {report.ResidentsProtected} in shelter/backup coverage; {report.DamagedBuildings.Count} buildings damaged; response ${report.ResponseCost:F0}; reward ${report.Reward:F0}."));
+            scroll.Add(Text($"{report.Name}: {report.ResidentsExposed} residents in affected homes at start; {report.ResidentsProtected} in shelter/backup coverage; {report.DamagedBuildings.Count} buildings damaged ({report.DestroyedBuildings.Count} destroyed); response ${report.ResponseCost:F0}; recovery ${report.RecoveryCost:F0}; losses ${report.Losses:F0}; reward ${report.Reward:F0}."));
         scroll.schedule.Execute(() =>
         {
             scroll.scrollOffset = restoreScroll;

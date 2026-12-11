@@ -20045,8 +20045,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a6f0bf50d7da41a8a4028b818524029d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DayNightCycle
-  fullDayDuration: 180
-  daylightFraction: 0.85
+  fullDayDuration: 910
+  daylightFraction: 0.989011
   startingHour: 8
   sunYaw: -30
   dayIntensity: 1.1
@@ -45370,7 +45370,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1600360304
 RectTransform:
   m_ObjectHideFlags: 0

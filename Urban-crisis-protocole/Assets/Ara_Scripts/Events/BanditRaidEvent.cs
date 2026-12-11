@@ -150,6 +150,7 @@ public class BanditRaidEvent : MonoBehaviour
         float stolenMoney = Mathf.Min(moneyPerBandit, availableMoney);
 
         PlayerInfo.Instance.AddMoney(-stolenMoney);
+        CityEmergencyLog.Lost("raid", stolenMoney);
         totalStolen += stolenMoney;
 
         message = target.building.name + " : " + stolenMoney + " dollars stolen.";
