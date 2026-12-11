@@ -124,6 +124,14 @@ public static class CityPlacementCheck
             var button = panel.GetComponentsInChildren<UnityEngine.UI.Button>(true).FirstOrDefault(b => b.name == "Close Casino Button");
             Check(button != null, "Casino close button missing."); button.onClick.Invoke();
             Check(!panel.gameObject.activeSelf, "Casino did not close."); logic.OpenPanel(); Check(panel.gameObject.activeSelf, "Casino did not reopen.");
+            Check(SlotMachine.Evaluate(new[] { SlotSymbol.Seven, SlotSymbol.Seven, SlotSymbol.Seven }, 10).Payout == 5000, "777 must pay the jackpot.");
+            Check(SlotMachine.Evaluate(new[] { SlotSymbol.Cherry, SlotSymbol.Bell, SlotSymbol.Cherry }, 10).Payout == 20, "Two cherries must pay x2.");
+            Check(!SlotMachine.Evaluate(new[] { SlotSymbol.Lemon, SlotSymbol.Bell, SlotSymbol.Star }, 10).IsWin, "Mixed symbols must not pay.");
+            double rtp = SlotMachine.ReturnToPlayer(); Check(rtp > 0.85 && rtp < 0.98, "Slot return to player out of range: " + rtp);
+            float before = logic.GetMoney(); PlayerInfo.Instance.AddMoney(1000f - before);
+            Check(logic.TryStartSpin(out SlotSpinResult spin) && Mathf.Approximately(logic.GetMoney(), 1000f - logic.CurrentBet), "Spin must take the bet.");
+            logic.CompleteSpin(spin); Check(Mathf.Approximately(logic.GetMoney(), 1000f - logic.CurrentBet + spin.Payout), "Spin must pay the result.");
+            PlayerInfo.Instance.AddMoney(before - logic.GetMoney());
             SessionState.SetBool(Running, false); Debug.Log("CITY_PLACEMENT_CHECK_PASSED"); EditorApplication.Exit(0);
         }
         catch (Exception e) { SessionState.SetBool(Running, false); Debug.LogException(e); EditorApplication.Exit(1); }

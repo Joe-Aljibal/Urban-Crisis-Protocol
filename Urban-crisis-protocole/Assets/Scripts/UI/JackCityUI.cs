@@ -279,7 +279,7 @@ public class JackCityUI : MonoBehaviour
         if (selected != null && selectedObject != null) UpdateSelectedBuilding();
         else if (selected != null) { selected = null; root.Q("BuildingPopUp").style.display = DisplayStyle.None; if (neighborhoodStatus != null) neighborhoodStatus.style.display = DisplayStyle.None; }
         if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame || Camera.main == null) return;
-        if (IsPointerOverHud || CityFireEvent.IsPointerOverPanel) return;
+        if (GamblingPanelUI.IsOpen || IsPointerOverHud || CityFireEvent.IsPointerOverPanel) return;
         var pos = Mouse.current.position.ReadValue();
         if (Physics.Raycast(Camera.main.ScreenPointToRay(pos), out RaycastHit hit))
         {
@@ -593,7 +593,7 @@ public class JackCityUI : MonoBehaviour
             nextHoverCheck = Time.unscaledTime + 0.12f;
             hoverTooltip.style.display = DisplayStyle.None;
             selectionHighlight.Hover(null);
-            if (IsPointerOverHud || CityFireEvent.IsPointerOverPanel || CityConstruction.IsPointerOverPanel ||
+            if (GamblingPanelUI.IsOpen || IsPointerOverHud || CityFireEvent.IsPointerOverPanel || CityConstruction.IsPointerOverPanel ||
                 IntegratedGameControls.IsPointerOverCasino || ResourceUIManager.IsPointerOverDashboard) return;
             if (Physics.Raycast(Camera.main.ScreenPointToRay(pos), out RaycastHit hit))
             {

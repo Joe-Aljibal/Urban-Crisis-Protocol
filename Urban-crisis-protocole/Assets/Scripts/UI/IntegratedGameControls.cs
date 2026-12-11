@@ -15,7 +15,7 @@ public class IntegratedGameControls : MonoBehaviour
 
     public void OpenCasino() => casino.OpenPanel();
 
-    private static bool CasinoVisible => instance != null && FindAnyObjectByType<JackCityUI>() == null && !CityConstruction.IsMenuOpen && CityFireEvent.DashboardBottom + 48f <= Screen.height;
+    private static bool CasinoVisible => instance != null && !GamblingPanelUI.IsOpen && FindAnyObjectByType<JackCityUI>() == null && !CityConstruction.IsMenuOpen && CityFireEvent.DashboardBottom + 48f <= Screen.height;
     private static Rect CasinoRect => new Rect(CityFireEvent.TabRect.x, CityFireEvent.DashboardBottom + 8f, CityFireEvent.TabRect.width, 40f);
     public static bool IsPointerOverCasino => CasinoVisible && Mouse.current != null &&
         CasinoRect.Contains(new Vector2(Mouse.current.position.ReadValue().x, Screen.height - Mouse.current.position.ReadValue().y));

@@ -9,6 +9,7 @@ public class GambleBuilding : MonoBehaviour, IBuilding, ISellable, IBuildingUiDa
     void Start() { registered = true; city.RegisterBuilding(this);  }
     void OnDestroy() { if (registered) { registered = false; city.UnregisterBuilding(this); city.RemoveBuilding(gameObject); } }
     public void SetCityData(CityData data) { city = data ?? Cities.cities["PLAYER"]; }
+    public bool IsOwnedBy(CityData owner) => registered && city == owner;
     public bool CanPlace() => city.GetMoney >= GetPrice();
     public void Sell() => DeleteButton();
     public void DeleteButton() { if (!registered) return; registered = false; city.UnregisterBuilding(this); city.RemoveBuilding(gameObject); city.AddMoney(GetPrice() * .8f); Destroy(gameObject); }
