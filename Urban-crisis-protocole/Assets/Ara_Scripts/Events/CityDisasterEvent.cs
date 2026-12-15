@@ -9,7 +9,7 @@ public class CityDisasterEvent : MonoBehaviour
     public enum Disaster { Earthquake, Tornado, Thunderstorm }
 
     [SerializeField] private float initialDelay = 110f;
-    [SerializeField] private float warningTime = 10f;
+    [SerializeField] private float warningTime = 2f;
     [SerializeField] private float activeTime = 25f;
     [SerializeField] private float cooldown = 180f;
     [SerializeField] private float dangerRadius = 15f;
@@ -87,8 +87,20 @@ public class CityDisasterEvent : MonoBehaviour
     public void Tick(float deltaTime)
     {
         if (deltaTime <= 0f) return;
-        if (phase == Phase.Recovery) return;
         timer -= deltaTime;
+        if (phase == Phase.Recovery)
+        {
+            // Recovery must never block future disasters: it ends once the damaged buildings are repaired
+            // (one by one or with the repair button) or when the cooldown runs out.
+            damaged.RemoveAll(building => building == null || (!building.IsDamaged && !building.IsRepairing));
+            if (damaged.Count == 0 || timer <= 0f)
+            {
+                Status = damaged.Count == 0 ? "Disaster recovery complete." : "The city moved on; damaged buildings can still be repaired.";
+                damaged.Clear();
+                phase = Phase.Waiting;
+            }
+            return;
+        }
         if (phase == Phase.Active)
         {
             if (disaster == Disaster.Tornado)
@@ -139,7 +151,8 @@ public class CityDisasterEvent : MonoBehaviour
 
     public bool TryStart(Disaster type, Vector3 center)
     {
-        if (HasIncident) return false;
+        // A pending recovery does not block a new disaster; only a running one does.
+        if (phase == Phase.Warning || phase == Phase.Active) return false;
         location = center;
         location.y = 0f;
         disaster = type;
@@ -311,6 +324,7 @@ public class CityDisasterEvent : MonoBehaviour
             return;
         }
         phase = Phase.Recovery;
+        timer = cooldown;
         Status = disaster + " ended. " + damaged.Count + " buildings need repairs.";
     }
 

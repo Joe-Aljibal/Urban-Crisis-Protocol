@@ -73,7 +73,7 @@ public class CityFireEvent : MonoBehaviour
 
     [SerializeField] private float firstEventDelay = 30f;
     [SerializeField] private float cooldown = 90f;
-    [SerializeField] private float warningDuration = 8f;
+    [SerializeField] private float warningDuration = 2f;
     [SerializeField] private float fireDuration = 30f;
     [SerializeField] private float dangerRadius = 12f;
     [SerializeField] private float responseCost = 100f;
@@ -125,17 +125,23 @@ public class CityFireEvent : MonoBehaviour
     private void Update()
     {
         if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame) TogglePanel();
-        if (stage == Stage.Recovery && damagedBuildings.Count > 0 &&
-            !damagedBuildings.Exists(building => building != null && (building.IsDamaged || building.IsRepairing)) &&
-            (target == null || target.IsActiveResource))
-            ResetEvent("The fire area has recovered.");
         if (stage == Stage.Active)
         {
             UpdateBuildingDamage();
             UpdateFireVisual();
         }
         timer -= Time.deltaTime;
-        if (timer > 0f || stage == Stage.Recovery)
+        if (stage == Stage.Recovery)
+        {
+            // Recovery must never block future fires: it ends once everything is repaired,
+            // or after the cooldown (the burned tree regrows; damaged buildings stay repairable one by one).
+            bool buildingsPending = damagedBuildings.Exists(building => building != null && (building.IsDamaged || building.IsRepairing));
+            bool treePending = target != null && !target.IsActiveResource;
+            if (!buildingsPending && !treePending) ResetEvent("The fire area has recovered.");
+            else if (timer <= 0f) { ClearRecovery(); ResetEvent("The fire area recovered on its own."); }
+            return;
+        }
+        if (timer > 0f)
             return;
 
         switch (stage)
@@ -154,12 +160,21 @@ public class CityFireEvent : MonoBehaviour
 
     public void StartFireEvent()
     {
-        if (stage == Stage.Waiting) StartWarning();
+        if (stage == Stage.Recovery) ClearRecovery();
+        if (stage == Stage.Waiting || stage == Stage.Recovery) StartWarning();
+    }
+
+    // Lets the burned tree regrow so a new fire can start cleanly.
+    private void ClearRecovery()
+    {
+        if (target != null && !target.IsActiveResource) target.Restore();
+        if (damageVisual != null) Destroy(damageVisual);
     }
 
     private void StartWarning()
     {
         affectedBuilding = null;
+        target = null;
         damagedBuildings.Clear();
         List<CityStructure> availableBuildings = CityStructure.All.FindAll(building => building != null && !building.IsDestroyed);
         if (availableBuildings.Count > 0)
@@ -389,6 +404,7 @@ public class CityFireEvent : MonoBehaviour
         if (damagedAny)
         {
             stage = Stage.Recovery;
+            timer = cooldown;
             message = contained ? "Fire contained. The area needs repairs." : "Fire ended. The area needs repairs.";
         }
         else ResetEvent(contained ? "Fire contained. The area is safe." : "Fire ended. The area is safe.");

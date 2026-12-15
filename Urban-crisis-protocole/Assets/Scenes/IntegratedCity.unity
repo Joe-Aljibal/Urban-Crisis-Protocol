@@ -20074,7 +20074,7 @@ MonoBehaviour:
   fireSound: {fileID: 8300000, guid: c3dd88cd9a3c4fe2897d773ef95b633a, type: 3}
   firstEventDelay: 180
   cooldown: 90
-  warningDuration: 8
+  warningDuration: 2
   fireDuration: 30
   dangerRadius: 12
   responseCost: 100
@@ -20126,7 +20126,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CityDisasterEvent
   initialDelay: 110
-  warningTime: 10
+  warningTime: 2
   activeTime: 25
   cooldown: 180
   dangerRadius: 15

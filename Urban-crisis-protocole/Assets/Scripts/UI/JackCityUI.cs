@@ -399,7 +399,7 @@ public class JackCityUI : MonoBehaviour
         if (value == 6)
             AddAction(container, "Open casino", () => FindAnyObjectByType<IntegratedGameControls>()?.OpenCasino());
         else if (value == 8)
-            AddAction(container, "Launch bomb", () => CityLegacyEvents.Instance?.LaunchBomb());
+            AddAction(container, "Launch bomb", () => { if (HasCrisisTarget()) CityLegacyEvents.Instance?.LaunchBomb(); });
         else
         {
             AddAction(container, "Fire station\n5 wood + $150", BeginStationPreview);
@@ -407,7 +407,7 @@ public class JackCityUI : MonoBehaviour
             AddAction(container, "Backup power\n5 wood + $200", () => CityLifeDemo.Instance?.BuildPreparednessFacility(false));
             AddAction(container, "Fire", () => CityFireEvent.Instance?.StartFireEvent());
             AddAction(container, "Blackout", () => FindAnyObjectByType<CityPowerOutage>()?.TriggerOutage());
-            AddAction(container, "Raid", () => CityLegacyEvents.Instance?.StartRaid());
+            AddAction(container, "Raid", () => { if (HasCrisisTarget()) CityLegacyEvents.Instance?.StartRaid(); });
             AddAction(container, "Tornado", () => StartDisaster(CityDisasterEvent.Disaster.Tornado));
             AddAction(container, "Earthquake", () => StartDisaster(CityDisasterEvent.Disaster.Earthquake));
             AddAction(container, "Storm", () => StartDisaster(CityDisasterEvent.Disaster.Thunderstorm));
@@ -428,8 +428,23 @@ public class JackCityUI : MonoBehaviour
         container.Add(button);
     }
 
-    private static void StartDisaster(CityDisasterEvent.Disaster type)
+    private const string NoCrisisTargetMessage = "This crisis needs a building to target: build one first.";
+
+    // Raid, bomb and disasters pick a building; without one they used to fail silently.
+    private bool HasCrisisTarget()
     {
+        if (CityStructure.RandomIntact() != null)
+        {
+            if (stationMessage == NoCrisisTargetMessage) stationMessage = "";
+            return true;
+        }
+        stationMessage = NoCrisisTargetMessage;
+        return false;
+    }
+
+    private void StartDisaster(CityDisasterEvent.Disaster type)
+    {
+        if (!HasCrisisTarget()) return;
         var disaster = CityDisasterEvent.Instance;
         if (disaster != null && disaster.TryStartAtRandomBuilding(type)) disaster.Focus();
     }

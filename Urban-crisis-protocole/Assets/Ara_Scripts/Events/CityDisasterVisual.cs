@@ -33,6 +33,9 @@ public class CityDisasterVisual : MonoBehaviour
         emitter.transform.localPosition = rain ? Vector3.up * 15f : Vector3.zero;
         emitter.transform.localRotation = Quaternion.Euler(rain ? 90f : -90f, 0, 0);
         ParticleSystem particles = emitter.AddComponent<ParticleSystem>();
+        // A runtime ParticleSystem has no material: without one URP draws nothing (or pink squares).
+        Material particleMaterial = Resources.Load<Material>("FireParticle");
+        if (particleMaterial != null) particles.GetComponent<ParticleSystemRenderer>().sharedMaterial = particleMaterial;
         var main = particles.main;
         main.maxParticles = rain ? 160 : 100;
         main.startLifetime = 3f;
